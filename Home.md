@@ -1,6 +1,8 @@
-# 프로젝트 이름
+# 개발자 키우기
 
-### 프로젝트 기간: YYYY.MM.DD ~ (예: 2025.00.00 ~ ) <br>
+### 프로젝트 기간: 2025.12.22 ~  <br>
+
+### [피그마 링크](https://www.figma.com/design/ei4RsUQgbGGkRgXgfYcI1z/1-team-%EC%97%B0%EB%B4%891%EC%A1%B0?node-id=7223-21707&t=BXYLVsuC5Gr4EoKI-1)
 ### [서비스 바로가기](your-link)
 
 <br>
