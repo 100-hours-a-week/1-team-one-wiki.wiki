@@ -1,6 +1,11 @@
 # 개발자 키우기
 ## 프로젝트 소개
-- [[개발자 키우기 위키 홈 | home]]
+- [[개발자 키우기 Home 위키 | home]]
+- [[개발자 키우기 Frontend 위키 | https://github.com/100-hours-a-week/1-team-one-fe/wiki]]
+- [[개발자 키우기 Backend 위키 | https://github.com/100-hours-a-week/1-team-one-be/wiki]]
+- [[개발자 키우기 Cloud 위키 | https://github.com/100-hours-a-week/1-team-one-cloud/wiki]]
+- [[개발자 키우기 AI 위키 | https://github.com/100-hours-a-week/1-team-one-ai/wiki]]
+
 ## 회의록
 <details>
 <summary> 기획 회의록 </summary>
@@ -14,7 +19,6 @@
 <summary> 설계 회의록 </summary>
 <div markdown="1">
 
-- [[2025.12.22 회의|2025.12.22-회의]]
 
 </div>
 </details>
@@ -22,7 +26,6 @@
 <summary> v1 회의록 </summary>
 <div markdown="1">
 
-- [[2025.12.22 회의|2025.12.22-회의]]
 
 </div>
 </details>
@@ -30,7 +33,6 @@
 <summary> v2 회의록 </summary>
 <div markdown="1">
 
-- [[2025.12.22 회의|2025.12.22-회의]]
 
 </div>
 </details>
@@ -38,7 +40,6 @@
 <summary> v3 회의록 </summary>
 <div markdown="1">
 
-- [[2025.12.22 회의|2025.12.22-회의]]
 
 </div>
 </details>
