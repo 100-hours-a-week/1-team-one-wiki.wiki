@@ -1,6 +1,7 @@
 # 개발자 키우기
-## 프로젝트 소개
 - [[개발자 키우기 Home 위키 | home]]
+
+## 프로젝트 위키 모음
 - [[개발자 키우기 Frontend 위키 | https://github.com/100-hours-a-week/1-team-one-fe/wiki]]
 - [[개발자 키우기 Backend 위키 | https://github.com/100-hours-a-week/1-team-one-be/wiki]]
 - [[개발자 키우기 Cloud 위키 | https://github.com/100-hours-a-week/1-team-one-cloud/wiki]]
