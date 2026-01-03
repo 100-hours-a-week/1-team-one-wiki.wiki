@@ -7,12 +7,12 @@
 - ☁️ [[Cloud Wiki | https://github.com/100-hours-a-week/1-team-one-cloud/wiki]]
 - 🤖 [[AI Wiki | https://github.com/100-hours-a-week/1-team-one-ai/wiki]]
 
-## 📚 팀 위키
-- 💡[[ 비전 | Vision]]
-- 🗺️[[ 로드맵 | RoadMap]]
-- 📚 [[ 프로덕트 백로그 | Product-Backlog]]
-- 🗓️ [[ 릴리즈 플래닝 | Release-Planning]]
-- ⏰ [[스프린트 플래닝 | Spring-Planning]]
+## 🏃 애자일
+- 💡 [[ 비전 | Vision]]
+- 🗺️ [[ 로드맵 | RoadMap]]
+- 📚 [[ 프로덕트 백로그 | https://github.com/100-hours-a-week/1-team-one-wiki/wiki/Product%E2%80%90Backlog ]]
+- 🗓️ [[ 릴리즈 플래닝 | https://github.com/100-hours-a-week/1-team-one-wiki/wiki/Release%E2%80%90Planning]]
+- ⏰ [[스프린트 플래닝 | https://github.com/100-hours-a-week/1-team-one-wiki/wiki/Sprint%E2%80%90Planning]]
 
 ## 💡 회의록
 <details>
