@@ -1,17 +1,13 @@
 # 💻 개발자 키우기
 - 📖 [[Home Wiki | home]]
 
----
-
-### 📚 팀 위키
+## 📚 팀 위키
 - 🎨 [[Frontend Wiki | https://github.com/100-hours-a-week/1-team-one-fe/wiki]]
 - ⚙️ [[Backend Wiki | https://github.com/100-hours-a-week/1-team-one-be/wiki]]
 - ☁️ [[Cloud Wiki | https://github.com/100-hours-a-week/1-team-one-cloud/wiki]]
 - 🤖 [[AI Wiki | https://github.com/100-hours-a-week/1-team-one-ai/wiki]]
 
----
-
-### 💡 회의록
+## 💡 회의록
 <details>
 <summary> 🌱 기획 단계 </summary>
 
@@ -35,9 +31,7 @@
 
 </details>
 
----
-
-### 🏁 회고
+## 🏁 회고
 - 🌱 [[기획 회고|기획-회고]]
 - 🏗️ [[설계 회고|설계-회고]]
 - 🚀 [[v1 회고|v1-회고]]
