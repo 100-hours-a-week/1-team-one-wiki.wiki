@@ -5,7 +5,7 @@
 - 🎨 [[Frontend Wiki | https://github.com/100-hours-a-week/1-team-one-fe/wiki]]
 - ⚙️ [[Backend Wiki | https://github.com/100-hours-a-week/1-team-one-be/wiki]]
 - ☁️ [[Cloud Wiki | https://github.com/100-hours-a-week/1-team-one-cloud/wiki]]
-- 🤖 [[AI Wiki | https://github.com/100-hours-a-week/1-team-one-ai/wiki]]
+- 🤖 [[AI Wiki | AI-wiki]]
 
 ## 🏃 애자일
 - 💡 [[ 비전 | Vision]]
