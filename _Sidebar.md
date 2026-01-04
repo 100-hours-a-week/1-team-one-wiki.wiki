@@ -4,7 +4,7 @@
 ## 📚 팀 위키
 - 🎨 [[Frontend Wiki | https://github.com/100-hours-a-week/1-team-one-fe/wiki]]
 - ⚙️ [[Backend Wiki | https://github.com/100-hours-a-week/1-team-one-be/wiki]]
-- ☁️ [[Cloud Wiki | cloud-wiki]]
+- ☁️ [[Cloud Wiki | [cloud]-cloud-wiki-home]]
 - 🤖 [[AI Wiki | AI-wiki]]
 
 ## 🏃 애자일
