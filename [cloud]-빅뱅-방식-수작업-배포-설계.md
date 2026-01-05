@@ -13,11 +13,11 @@
 ### 3. GCP 기반 인프라 선택 이유 및 배포 구조
 - GCP 선택 근거:
   - 비용 효율성: 크레딧 및 무료 티어 활용 가능
-  - 낮은 학습 곡선: 팀원들의 빠른 적응 가능
+  - 낮은 학습 곡선: 이미 AWS 경험이 있는 팀원들의 빠른 적응 가능
   - AWS 마이그레이션 고려: 향후 확장 시 AWS로의 전환을 염두에 둔 IaaS 기반 학습
 
 - 배포 구조:
-  - 하나의 Compute Engine 인스턴스에 프론트엔드(Next.js), 백엔드(Spring Boot), AI 서버(FastAPI), DB(MySQL)를 모두 구성하여 배포
+  - 하나의 Compute Engine 인스턴스에 프론트엔드(Next.js), 백엔드(Spring Boot), AI 서버(FastAPI), DB를 모두 구성하여 배포
   - 도메인 연결 및 정적 리소스 서빙을 위해 Nginx 웹 서버를 리버스 프록시로 도입
   - SSL 인증서를 통한 HTTPS 연결 지원
 
