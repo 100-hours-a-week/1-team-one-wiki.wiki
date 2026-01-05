@@ -4,11 +4,12 @@
 | Version | Date | Changes |
 |---------|------|---------|
 | 1.0.0 | 2024-01-04 | 초기 API 설계 (수정 필요) |
+| 1.0.1 | 2024-01-05 | 수정할 부분 ✍️ 처리 (수정 필요) |
 
 
 
 ## API 엔드포인트 목록
-| No.|             Endpoint             |  Method  | Description |
+| No.|               Path               |  Method  | Description |
 |----|----------------------------------|----------|-------------|
 | 1  | `/api/routines/generate`         |  `POST`  | 루틴 생성 요청 |
 | 2  | `/api/routines/status/{task_id}` |  `GET`   | 작업 상태 조회 (폴백용) |
@@ -23,29 +24,28 @@
 ### 1. 루틴 생성 요청 API
 * Endpoint: `/api/routines/generate`
 * Method: `POST`
-* Function: 사용자의 건강 설문조사 응답을 AI가 분석하여 맞춤형 운동 루틴을 생성. 요청 즉시 task_id를 반환하고, AI 서버가 작업 완료 시 WebSocket으로 자동 Push
+* Function:
+  * 사용자의 건강 설문조사 응답을 AI가 분석하여 맞춤형 운동 루틴을 생성
+  * 요청 즉시 task_id를 반환하고, AI 서버가 작업 완료 시 WebSocket으로 자동 Push
 
 #### Request
 ##### Parameters
 | Field | Type | Required | Explanation |
 |-------|------|----------|-------------|
-| `user_id` | `string` | o | 사용자 고유 식별자 |
-| `answers` | `array[SurveyAnswer]` | o | 설문조사 응답 배열 |
-| `answers[].question_id` | `int` | o | 질문 id |
-| `answers[].selected_option` | `int` | o | 사용자가 선택한 옵션 |
-| `routine_count` | `int` | o | 생성할 루틴 개수 |
+| `✍️` | `✍️` | O | 설문조사 응답 |
+| `routine_count` | `int` | ✅ | 생성할 루틴 개수 |
 
 ##### Headers
 | Header | Value | Required |
 |--------|-------|----------|
-| `Content-Type` | `application/json` | O |
-| `Authorization` | `?` | O |
+| `Content-Type` | `application/json` | ✅ |
+| `Authorization` | `✍️` | ✅ |
 
 
 #### Response
 | Status Code | Message | Description |
 |-------------|---------|-------------|
-|     200     | `{"task_id":..., "status":..., "websocket_url":..., "polling_url":..., "estimated_completion_time":..., "message":...}` | 작업이 큐에 등록됨. WebSocket 연결 권장. |
+|     200     | `{"task_id":..., ✍️}` | 작업이 큐에 등록됨. WebSocket 연결 권장. |
 | 400 Bad Request | `{"detail": "answers is required"}` | 필수 파라미터 누락/검증 실패 |
 | 401 Unauthorized | `{"detail": "Invalid or expired token"}` | 인증 토큰 오류 |
 | 422 Unprocessable Entity | `{"detail": [{"loc": ["body", "routine_count"], "msg": "routine_count is required"}]}` | 데이터 타입/범위 오류 |
@@ -68,62 +68,40 @@
 
 **Request**
 ```json
-{
-  "user_id": "user_12345",
-  "answers": [
-    {"question_id": 1, "selected_option": 4},
-    {"question_id": 2, "selected_option": 3},
-    {"question_id": 3, "selected_option": 2},
-    {"question_id": 4, "selected_option": 4},
-    {"question_id": 5, "selected_option": 3},
-    {"question_id": 6, "selected_option": 2}
-  ],
-  "routine_count": 2,
-  "target_duration": 180
-}
+{✍️}
 ```
 **Response**
 ```json
-{
-  "task_id": "550e8400-e29b-41d4-a716-446655440000",
-  "status": "pending",
-  "websocket_url": "wss://api.exercise-routine.com/ws/routines/550e8400-e29b-41d4-a716-446655440000",
-  "polling_url": "/api/v1/routines/status/550e8400-e29b-41d4-a716-446655440000",
-  "estimated_completion_time": 30,
-  "message": "작업이 등록되었습니다. WebSocket으로 실시간 진행 상태를 받으세요."
-}
+{✍️}
 ```
 </details>
 
+
 ---
+
 
 ### 2. 실시간 상태 Push (WebSocket) API
 
 * **Endpoint**: `/api/routines/{task_id}`
 * **Method**: `WebSocket`
-* **Function**: AI 서버가 작업 진행 상태 및 완료를 실시간으로 Push. Polling 불필요. (Latency < 100ms)
-
-#### Parameters
-
-**Path Parameters**
-
-| Field | Type | Required | Explanation |
-|-------|------|----------|-------------|
-| `task_id` | `string (UUID)` | ✅ | 추적할 작업의 고유 식별자 |
-
-**Query Parameters**
-
-| Field | Type | Required | Explanation |
-|-------|------|----------|-------------|
-| `token` | `string` | ✅ | 인증 토큰 (WebSocket은 헤더 제한으로 쿼리 사용) |
+* **Function**:
+  * AI 서버가 작업 진행 상태 및 완료를 실시간으로 Push - Polling 불필요 (Latency < 100ms)
 
 **Connection URL Format**
 ```
 wss://api.exercise-routine.com/ws/routines/{task_id}?token={access_token}
 ```
 
-#### Response
-##### Event Types
+#### Parameters
+
+| Parameter | Field | Type | Required | Explanation |
+|-----------|-------|------|----------|-------------|
+| Path      | `task_id` | `string (UUID)` | ✅ | 추적할 작업의 고유 식별자 |
+| Query     | `token` | `string` | ✅ | 인증 토큰 (WebSocket은 헤더 제한으로 쿼리 사용) |
+
+
+#### Event Types
+
 | Type | Description | Trigger Timing |
 |------|-------------|----------------|
 | initial | 연결 직후 현재 상태 | 연결 성공 즉시 |
@@ -131,7 +109,8 @@ wss://api.exercise-routine.com/ws/routines/{task_id}?token={access_token}
 | completed | 작업 완료 + 최종 결과 | AI 작업 완료 즉시 |
 | error | 오류 발생 알림 | 오류 발생 즉시 |
 
-##### Connection States
+#### Connection States
+
 | State | Description | Client Action |
 |-------|-------------|---------------|
 | Connected | WebSocket 연결 성공 | 이벤트 수신 대기 |
@@ -139,7 +118,9 @@ wss://api.exercise-routine.com/ws/routines/{task_id}?token={access_token}
 | Error (Auth) | 인증 실패 | 토큰 갱신 후 재연결 |
 | Error (Network) | 네트워크 오류 | 자동 재연결 (최대 3회) |
 
-##### Message Structure
+
+#### Message Structure
+
 ```json
 {
   "type": "progress",
@@ -153,7 +134,8 @@ wss://api.exercise-routine.com/ws/routines/{task_id}?token={access_token}
 }
 ```
 
-**Progress Event Sequence (AI Worker가 발행하는 순서)**
+#### Progress Event Sequence (AI Worker가 발행하는 순서)
+
 ```
 1. progress (5%)   → "건강 점수 계산 중..."
 2. progress (15%)  → "카테고리 우선순위 분석 중..."
@@ -226,31 +208,48 @@ wss://api.exercise-routine.com/ws/routines/{task_id}?token={access_token}
 ```
 </details>
 
+
 ---
+
 
 ### 3. 작업 상태 조회 (Polling - 폴백용)
 * Endpoint: `/api/routines/status/{task_id}`
 * Method: `GET`
-* Function: WebSocket 연결 실패 시 폴백용. 작업 상태를 HTTP GET으로 조회. 2초 간격 Polling 권장하나 WebSocket 사용을 우선 권장.
+* Function:
+  * WebSocket 연결 실패 시 폴백용 - 작업 상태를 HTTP GET으로 조회
+  * 2초 간격 Polling 권장하나 WebSocket 사용을 우선 권장
 
-#### Parameters
+#### Request Parameters
 
-##### Path Parameters
-| Field | Type | Required | Explanation |
-|-------|------|----------|-------------|
-| `task_id` | `string (UUID)` | o | 작업 고유 식별자 |
+| Parameter | Field | Type | Required | Explanation |
+|-----------|-------|------|----------|-------------|
+| Path      | `task_id` | `string (UUID)` | o | 작업 고유 식별자 |
 
 ##### Request Headers
+
 | Header | Value | Required |
 |--------|-------|----------|
-| `Authorization` | `?` | o |
+| `Authorization` | `✍️` | o |
 
 #### Response
 | Status Code | Message | Description |
 |-------------|---------|-------------|
-|     200     | `{"task_id": ..., "status": ..., "progress": ..., "current_step": ..., "routines": ..., "error_message": ..., "created_at": ..., "updated_at": ...}` | 작업 상태 조회 성공 |
+|     200     | `{"task_id": ..., ✍️}` | 작업 상태 조회 성공 |
 | 404 Not Found | `{"detail": "Task not found or expired"}` | 존재하지 않거나 만료된 Task (TTL 1시간) |
 | 401 Unauthorized | `{"detail": "Invalid or expired token"}` | 인증 오류 |
+
+
+#### Field
+| Field | Type | Explanation |
+|-------|------|-------------|
+| `task_id` | `string (UUID)` | 작업 고유 식별자 |
+| `status` | `string` | 초기 상태 (pending) |
+| `progress` | `int` |  |
+| `current_step` | `string` |  |
+| `routines` | `` |  |
+| `error_message` | `string` |  |
+| `created_at` | `` |  |
+| `updated_at` | `` |  |
 
 #### Example
 
@@ -301,11 +300,13 @@ wss://api.exercise-routine.com/ws/routines/{task_id}?token={access_token}
 ### 4. 작업 취소
 * Endpoint: `/api/routines/cancel/{task_id}`
 * Method: `DELETE`
-* Function: 진행 중인 루틴 생성 작업을 취소 요청. 이미 진행 중인 AI 처리는 즉시 중단되지 않을 수 있음. WebSocket 연결된 클라이언트에게 취소 이벤트가 Push됨.
+* Function:
+  * 진행 중인 루틴 생성 작업을 취소 요청
+  * WebSocket 연결된 클라이언트에게 취소 이벤트가 Push됨
+  * 이미 진행 중인 AI 처리는 즉시 중단되지 않을 수 있음
 
 #### Parameters
 
-##### Path Parameters
 | Field | Type | Required | Explanation |
 |-------|------|----------|-------------|
 | `task_id` | `string (UUID)` | o | 취소할 작업의 고유 식별자 |
