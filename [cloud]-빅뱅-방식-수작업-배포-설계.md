@@ -142,7 +142,7 @@ AI Server | 약 3~5분 | 약 1~3분 (Uvicorn 재기동)
 <br/>
 
 # 🖼️ 수작업 배포 아키텍처 다이어그램
-<img width="500" height="607.2" alt="연봉1조_빅뱅배포아키텍처 drawio (1)" src="https://github.com/user-attachments/assets/1cc15f85-d95d-4140-89fe-362853ba9ce5" />
+<img width="500" height="607.2" alt="연봉1조_빅뱅배포아키텍처 drawio (2)" src="https://github.com/user-attachments/assets/6093c42c-dd24-4bc7-b7da-f8fdcf5f9c7d" />
 
 ### 주요 구성 요소 (작성 전 예시)
 - **VPC**
