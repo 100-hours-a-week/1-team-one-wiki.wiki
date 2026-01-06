@@ -76,7 +76,7 @@ CLI 친화성 | 높음 | 높음 | 중간 (Portal 중심) | 중간 | 공식 문�
 역할 | 담당자 | 설명
 -- | -- | --
 소스 코드 준비 | 각 파트별 담당자(브라이언, 조조, 야니) | - FE: GitHub에 최신 코드 push (main 브랜치)<br/>- BE: 로컬에서 `./gradlew clean build` 실행 → JAR 파일을 클라우드 담당자에게 전달<br/>- AI: GitHub에 최신 코드 push (main 브랜치)
-프론트엔드 배포 | 클라우드 담당자(미카, 제임스) | - GCE에 SSH 접속 후 `git pull origin dev`<br/>- `npm install` → 의존성 설치<br/>- `npm run build` → 빌드 실행<br/>- Next.js 서버 실행 (`npm start`) 또는 Nginx 정적 파일 서빙<br/>- Nginx 설정 확인 및 reload
+프론트엔드 배포 | 클라우드 담당자(미카, 제임스) | - GCE에 SSH 접속 후 `git pull origin main`<br/>- `npm install` → 의존성 설치<br/>- `npm run build` → 빌드 실행<br/>- 기존 Next.js 프로세스 종료 후 재시작<br/>- Nginx 설정 확인 (리버스 프록시)
 백엔드 배포 | 클라우드 담당자(미카, 제임스) | - 로컬에서 빌드된 JAR 파일을 GCE로 전송 (scp)<br/>- GCE에서 기존 Spring Boot 프로세스 종료<br/>- 새로운 JAR 실행 (nohup)<br/>- 로그 확인 및 health check
 AI 서버 배포 | 클라우드 담당자(미카, 제임스) | - GCE에 SSH 접속 후 `git pull origin main`<br/>- Python 가상환경 활성화<br/>- `pip install -r requirements.txt` 실행<br/>- 기존 Uvicorn 프로세스 종료 후 재실행
 도메인 및 인프라 점검 | 클라우드 담당자(미카, 제임스) | - 도메인 연결 상태 확인<br/>- 인스턴스 리소스(CPU, 메모리, 디스크) 모니터링<br/>- 보안 그룹/방화벽 규칙 검증<br/>- SSL 인증서 상태 확인
@@ -92,7 +92,7 @@ AI 서버 배포 | 클라우드 담당자(미카, 제임스) | - GCE에 SSH 접�
 2 | 소스 코드 준비 | - FE: 개발자가 최신 코드를 GitHub main 브랜치에 push<br/>- BE: 개발자가 로컬에서 `./gradlew clean build -x test` 실행 → JAR 파일 생성<br/>- AI: 개발자가 최신 코드를 GitHub main 브랜치에 push
 3 | GCE 접속 | 인스턴스(GCE)에 SSH 접속
 4 | 백엔드 배포 | - 로컬에서 JAR 파일을 GCE로 전송:  `scp -i ~/.ssh/gcp-key ./build/libs/backend-0.0.1-SNAPSHOT.jar user@<ip>:/home/user/backend/`<br/>- GCE에서 기존 프로세스 종료:  `pkill -f 'backend-0.0.1-SNAPSHOT.jar'`<br/>- 새 JAR 실행:  `nohup java -jar backend-0.0.1-SNAPSHOT.jar > app.log 2>&1 &`<br/>- 로그 확인: `tail -f app.log`
-5 | 프론트엔드 배포 | - GCE에서 최신 코드 받기:`cd ~/frontend && git pull origin main`<br/>- 의존성 설치:`npm install` <br/>- 프로덕션 빌드:`npm run build` <br/>- 기존 프로세스 종료:`pkill -f 'next'` <br/>- Next.js 서버 실행:`nohup npm start > frontend.log 2>&1 &` <br/>- Nginx 설정 reload (필요 시):`sudo nginx -s reload`<br/> 
+5 | 프론트엔드 배포 | - GCE에서 최신 코드 받기:`cd ~/frontend && git pull origin main`<br/>- 의존성 설치:`npm install` <br/>- 프로덕션 빌드:`npm run build` <br/>- 기존 프로세스 종료:`pkill -f 'next'` <br/>- Next.js 서버 실행:`nohup npm start > frontend.log 2>&1 &` <br/>- 로그 확인: `tail -f frontend.log`
 6 | AI 서버 배포 | - GCE에서 최신 코드 받기:  `cd ~/ai && git pull origin main`<br/>- 가상환경 활성화:  `source venv/bin/activate`<br/>- 의존성 설치: `pip install -r requirements.txt`<br/>- 기존 프로세스 종료:  `pkill -f 'uvicorn'`<br/>- FastAPI 서버 실행:  `nohup uvicorn main:app --host 0.0.0.0 --port 8000 > ai.log 2>&1 &`<br/>- 로그 확인: `tail -f ai.log`
 7 | 로그 및 상태 확인 | 각 서버 로그(nohup, uvicorn, nginx 등) 확인하여 정상 작동 여부 점검<br/>- 실행 중인 프로세스 확인 `ps aux`<br/>- 프로세스 리소스 확인 `top` <br/>- 로그 모니터링 `tail -f` <br/>- 시스템 리소스 모니터링 `free -h`, `df-h`<br/>서비스 헬스체크 `curl`로 확인
 8 | 도메인 접근 확인 | FE/BE/AI 경로가 연결된 도메인 주소로 접근 가능 여부 확인 및 주요 기능 테스트 수행
@@ -147,18 +147,21 @@ AI Server | 약 3~5분 | 약 1~3분 (Uvicorn 재기동)
 ```bash
 인스턴스 (/home/user/)
 ├── frontend/                  # Next.js 프로젝트
-│   ├── .next/                # 빌드 결과물
-│   ├── node_modules/
-│   └── frontend.log          # Next.js 실행 로그
+│   ├── .next/                 # 빌드 결과물 (git ignored)
+│   ├── node_modules/          # 의존성 (git ignored)
+│   ├── package.json
+│   ├── next.config.js
+│   └── frontend.log           # Next.js 실행 로그
 ├── backend/                   # Spring Boot JAR 파일
 │   ├── backend-0.0.1-SNAPSHOT.jar
-│   └── app.log               # Spring Boot 실행 로그
+│   └── app.log
 ├── ai/                        # FastAPI 프로젝트
-│   ├── venv/                 # Python 가상환경
+│   ├── venv/
 │   ├── main.py
 │   ├── requirements.txt
-│   └── ai.log                # FastAPI 실행 로그
-└── mysql/                    # MySQL 데이터 디렉토리 (예시 - DB 미정)
+│   └── ai.log
+└── backups/                   # 백업 디렉토리 
+    └── db/
 ```
 
 ### 🔐 파일 전송 방식: SCP
