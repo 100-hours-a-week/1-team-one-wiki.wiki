@@ -383,7 +383,83 @@ echo "백엔드 배포 완료!"
 EOF
 ```
 
+<br/>
 
+AI 서버 (FastAPI)
+```bash
+# 1. 서버 접속
+ssh -i ~/.ssh/gcp-key user@<ip>
+
+# 2. 최초 1회: 프로젝트 clone
+cd ~
+git clone https://github.com/<repo>.git ai
+cd ~/ai
+
+# 3. 가상환경 생성 (최초 1회)
+python3 -m venv venv
+
+# 4. 배포 시작 - 최신 코드 받기
+git pull origin main
+
+# 5. 가상환경 활성화
+source venv/bin/activate
+
+# 6. 의존성 설치 (requirements.txt 변경 시)
+pip install -r requirements.txt
+
+# 7. 기존 프로세스 종료
+pkill -f 'uvicorn'
+
+# 8. FastAPI 서버 실행
+nohup uvicorn main:app --host 0.0.0.0 --port 8000 > ~/ai/ai.log 2>&1 &
+
+# 9. 로그 및 API 문서 확인
+tail -f ~/ai/ai.log
+curl localhost:8000/docs
+```
+**왜 Git Pull 방식?**
+- Python은 인터프리터 언어로 빌드 불필요
+- `requirements.txt` 변경 추적 용이
+- `git checkout`으로 간편한 롤백
+- 가상환경(venv)으로 의존성 격리 및 관리
+
+<br/>
+
+AI 서버 개별 배포 (`deploy-ai.sh`)
+```bash
+#!/bin/bash
+
+SSH_KEY="~/.ssh/gcp-key"
+SERVER_USER="user"
+SERVER_IP="<ip>"
+
+echo "AI 서버 배포 시작"
+
+ssh -i $SSH_KEY $SERVER_USER@$SERVER_IP << 'EOF'
+    echo "1. 최신 코드 가져오기..."
+    cd ~/ai
+    git pull origin main
+    
+    echo "2. 가상환경 활성화..."
+    source venv/bin/activate
+    
+    echo "3. 의존성 설치..."
+    pip install -r requirements.txt
+    
+    echo "4. 기존 프로세스 종료..."
+    pkill -f 'uvicorn'
+    sleep 2
+    
+    echo "5. FastAPI 서버 시작..."
+    nohup uvicorn main:app --host 0.0.0.0 --port 8000 > ~/ai/ai.log 2>&1 &
+    
+    # 프로세스 확인
+    sleep 3
+    curl -fsS http://localhost:8000/docs >/dev/null
+EOF
+
+echo "AI 서버 배포 완료!"
+```
 
 --- 
 <br/>
