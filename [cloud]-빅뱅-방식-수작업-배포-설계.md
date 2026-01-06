@@ -188,12 +188,13 @@ nohup java -jar backend-0.0.1-SNAPSHOT.jar > app.log 2>&1 &
 tail -f app.log
 curl localhost:8080 또는
 curl localhost:8080/actuator/health
-
-왜 로컬 빌드?
+```
+### 왜 로컬 빌드?
 - 빌드 환경이 로컬에 이미 구성됨 (Gradle, JDK)
 - 서버 리소스 절약
 - JAR는 완전한 실행 파일 (의존성 포함)
-```
+
+
 
 ```
 # AI 서버(FastAPI)
@@ -227,11 +228,12 @@ tail -f ai.log
 curl localhost:8000/docs
 ```
 
-왜 Git Pull?
+
+### 왜 Git Pull?
 - Python은 인터프리터 언어 (빌드 불필요)
 - `requirements.txt` 변경 추적 용이
 - 롤백 간편 (`git checkout`)
-```
+
 
 --- 
 <br/>
