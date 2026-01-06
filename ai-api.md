@@ -9,57 +9,47 @@
 
 
 ## API 엔드포인트 목록
-| No.|               Path               |  Method  | Description |
+| No.|             Endpoint             |  Method  | Description |
 |----|----------------------------------|----------|-------------|
 | 1  | `/api/routines/generate`         |  `POST`  | 루틴 생성 요청 |
 | 2  | `/api/routines/status/{task_id}` |  `GET`   | 작업 상태 조회 (폴백용) |
 | 3  | `/api/routines/cancel/{task_id}` | `DELETE` | 작업 취소 |
-| 4  | `/api/routines/{task_id}`        | `WebSocket` | 실시간 push 알림 (Event Stream) |
+| 4  | `/api/routines/{task_id}`        |  `SSE`   | 실시간 push 알림 (Event Stream) |
 | 5  | `/api/health`                    |   `GET`  | 헬스 체크 |
+
+
 
 ---
 
-## API 상세 명세
 
-### 1. 루틴 생성 요청 API
-* Endpoint: `/api/routines/generate`
-* Method: `POST`
-* Function:
-  * 사용자의 건강 설문조사 응답을 AI가 분석하여 맞춤형 운동 루틴을 생성
-  * 요청 즉시 task_id를 반환하고, AI 서버가 작업 완료 시 WebSocket으로 자동 Push
+
+### 루틴 생성 요청 API
+사용자의 건강 설문조사 응답을 분석하여 맞춤형 운동 루틴 생성 작업을 큐에 등록하고, 작업 식별자를 반환한다.
+
+**Endpoint**  
+`POST /api/routines/generate`
 
 #### Request
-##### Parameters
-| Field | Type | Required | Explanation |
-|-------|------|----------|-------------|
-| `✍️` | `✍️` | O | 설문조사 응답 |
-| `routine_count` | `int` | ✅ | 생성할 루틴 개수 |
-
-##### Headers
-| Header | Value | Required |
-|--------|-------|----------|
-| `Content-Type` | `application/json` | ✅ |
-| `Authorization` | `✍️` | ✅ |
-
+```json
+“survey”: ✍️, # 설문조사 응답
+“routine_count”: ✍️ # 생성할 루틴 개수
+```
+| Location | Field | Type | Required | Description |
+|----------|-------|------|----------|-------------|
+| Header | `Content-Type` | `string` | ✅ | application/json |
+| Header | `Authorization` | `✍️` | ✅ | 인증 토큰 |
 
 #### Response
-| Status Code | Message | Description |
-|-------------|---------|-------------|
-|     200     | `{"task_id":..., ✍️}` | 작업이 큐에 등록됨. WebSocket 연결 권장. |
-| 400 Bad Request | `{"detail": "answers is required"}` | 필수 파라미터 누락/검증 실패 |
-| 401 Unauthorized | `{"detail": "Invalid or expired token"}` | 인증 토큰 오류 |
-| 422 Unprocessable Entity | `{"detail": [{"loc": ["body", "routine_count"], "msg": "routine_count is required"}]}` | 데이터 타입/범위 오류 |
-| 429 Too Many Requests | `{"detail": "Rate limit exceeded. Retry after 60s", "retry_after": 60}` | 요청 한도 초과 (분당 10회) |
-| 500 Internal Server Error | `{"detail": "Task queue connection failed"}` | 서버 내부 오류 |
-
-##### Parameters
-| Field | Type | Explanation |
-|-------|------|-------------|
-| `task_id` | `string (UUID)` | 작업 고유 식별자 |
-| `status` | `string` | 초기 상태 (pending) |
-| `websocket_url` | `string` | 실시간 Push 알림 WebSocket URL |
-| `polling_url` | `string` | 폴백용 Polling URL (WebSocket 실패 시) |
-| `estimated_completion_time` | `int` | 예상 완료 시간(초) |
+```json
+```
+| Status | Description |
+|--------|-------------|
+| `200 OK` | 루틴 생성 작업이 큐에 등록되고 task_id 반환 |
+| `400 Bad Request` | 필수 파라미터 누락 또는 요청 값 검증 실패 |
+| `401 Unauthorized` | 인증 토큰이 유효하지 않거나 만료됨 |
+| `422 Unprocessable Entity` | 요청 데이터 타입 또는 값 범위 오류 |
+| `429 Too Many Requests` | 요청 한도 초과 |
+| `500 Internal Server Error` | 서버 내부 오류 또는 작업 큐 연결 실패 |
 
 
 #### Example
@@ -68,11 +58,9 @@
 
 **Request**
 ```json
-{✍️}
 ```
 **Response**
 ```json
-{✍️}
 ```
 </details>
 
@@ -80,62 +68,173 @@
 ---
 
 
-### 2. 실시간 상태 Push (WebSocket) API
+### 작업 상태 조회 API
+루틴 생성 작업의 현재 상태와 진행 정보를 HTTP GET 방식으로 조회할 수 있는 폴백용 API (2초 간격 Polling 권장)
 
-* **Endpoint**: `/api/routines/{task_id}`
-* **Method**: `WebSocket`
-* **Function**:
-  * AI 서버가 작업 진행 상태 및 완료를 실시간으로 Push - Polling 불필요 (Latency < 100ms)
+**Endpoint**  
+`GET /api/routines/status/{task_id}`
 
-**Connection URL Format**
-```
-wss://api.exercise-routine.com/ws/routines/{task_id}?token={access_token}
-```
-
-#### Parameters
-
-| Parameter | Field | Type | Required | Explanation |
-|-----------|-------|------|----------|-------------|
-| Path      | `task_id` | `string (UUID)` | ✅ | 추적할 작업의 고유 식별자 |
-| Query     | `token` | `string` | ✅ | 인증 토큰 (WebSocket은 헤더 제한으로 쿼리 사용) |
-
-
-#### Event Types
-
-| Type | Description | Trigger Timing |
-|------|-------------|----------------|
-| initial | 연결 직후 현재 상태 | 연결 성공 즉시 |
-| progress | 작업 진행 상태 업데이트 | 각 처리 단계마다 (5%, 15%, 40%, 60%, 80%, 95%) |
-| completed | 작업 완료 + 최종 결과 | AI 작업 완료 즉시 |
-| error | 오류 발생 알림 | 오류 발생 즉시 |
-
-#### Connection States
-
-| State | Description | Client Action |
-|-------|-------------|---------------|
-| Connected | WebSocket 연결 성공 | 이벤트 수신 대기 |
-| Closed (Normal) | 작업 완료/실패 후 정상 종료 | 연결 종료 |
-| Error (Auth) | 인증 실패 | 토큰 갱신 후 재연결 |
-| Error (Network) | 네트워크 오류 | 자동 재연결 (최대 3회) |
-
-
-#### Message Structure
-
+#### Request
 ```json
+// Request Body 없음 (GET 요청)
+```
+| Location | Field | Type | Required | Description |
+|----------|-------|------|----------|-------------|
+| Path | `task_id` | `string (UUID)` | ✅ | 조회할 루틴 생성 작업의 고유 식별자 |
+| Header | `Authorization` | `✍️` | ✅ | 인증 토큰 |
+
+#### Response
+```json
+// 그냥 예시
 {
-  "type": "progress",
-  "task_id": "550e8400-e29b-41d4-a716-446655440000",
-  "data": {
-    "status": "processing",
-    "progress": 60,
-    "current_step": "맞춤 운동 검색 중..."
-  },
-  "timestamp": "2024-01-04T12:00:15.123Z"
+  "task_id": "string (UUID)",
+  "status": "string",
+  "progress": "✍️",
+  "current_step": "✍️",
+  "routines": "✍️",
+  "error_message": "✍️",
+  "created_at": "✍️",
+  "updated_at": "✍️"
 }
 ```
+| Status | Description |
+|--------|-------------|
+| `200 OK` | 작업 상태 및 진행 정보 조회 성공 |
+| `401 Unauthorized` | 인증 토큰이 유효하지 않거나 만료됨 |
+| `404 Not Found` | 존재하지 않거나 만료된 작업 (TTL 1시간) |
+
+
+#### Example
+
+<details>
+<summary><code>GET /api/routines/status/{task_id}</code></summary>
+</details>
+
+
+
+---
+
+
+
+### 작업 취소 API
+진행 중인 루틴 생성 작업에 대해 취소를 요청하는 API로, 작업 상태를 취소 상태로 전환하고 실시간 스트림(WebSocket/SSE)으로 연결된 클라이언트에게 취소 이벤트를 Push한다. 단, 이미 실행 중인 AI 처리는 즉시 중단되지 않을 수 있다.
+
+**Endpoint**  
+`DELETE /api/routines/cancel/{task_id}`
+
+#### Request
+```json
+// Request Body 없음 (DELETE 요청)
+```
+| Location | Field | Type | Required | Description |
+| -------- | ----- | ---- | -------- | ----------- |
+| Path     | `task_id` | `string (UUID)` | ✅ | 취소할 루틴 생성 작업의 고유 식별자 |
+| Header   | `Authorization` | `✍️` | ✅ | 인증 토큰 |
+
+
+#### Response
+```json
+// 204 No Content 시 응답 본문 없음
+```
+| Status                      | Description                    |
+| --------------------------- | ------------------------------ |
+| `204 No Content`            | 작업 취소 요청이 정상적으로 접수됨 (응답 본문 없음) |
+| `401 Unauthorized`          | 인증 토큰이 유효하지 않거나 만료됨            |
+| `404 Not Found`             | 존재하지 않는 Task ID                |
+| `409 Conflict`              | 이미 완료된 작업으로 취소 불가              |
+| `500 Internal Server Error` | 서버 내부 오류 또는 작업 취소 처리 실패        |
+
+
+#### Example
+
+<details>
+<summary><code>DELETE /api/routines/cancel/{task_id}</code></summary>
+</details>
+
+
+
+---
+
+
+### 헬스 체크 API
+API 서버 및 Redis, Celery Worker, LLM 서비스 등 주요 의존 서비스의 상태를 확인하기 위한 공개 API로, 로드 밸런서의 헬스 체크 및 모니터링 시스템에서 서버 가용성을 판단하는 용도로 사용된다.
+
+**Endpoint**  
+`GET /api/health`
+
+#### Request
+```json
+// Request Body 없음 (Public endpoint)
+```
+**Request Headers**: None (Public endpoint)
+```json
+{
+  "status": "healthy | degraded | unhealthy",
+  "version": "string",
+  "timestamp": "string (ISO 8601)",
+  "services": {
+    "redis_queue": "string",
+    "redis_pubsub": "string",
+    "celery_workers": {
+      "active": "integer",
+      "status": "string"
+    },
+    "llm_service": "string"
+  },
+  "uptime": "integer",
+  "message": "string"
+}
+```
+#### Response
+| Status                    | Description             |
+| ------------------------- | ----------------------- |
+| `200 OK`                  | 모든 서비스가 정상적으로 동작 중      |
+| `503 Service Unavailable` | 일부 서비스 장애 또는 전체 서비스 비정상 |
+
+
+
+#### Example
+<details>
+<summary><code>GET /api/health</code></summary>
+</details>
+
+
+
+
+
+---
+
+
+### [구현 불확실] 실시간 상태 Push (SSE) API
+> AI서버->BE서버로 API 요청 방식 활용 시, 구현하지 않을 Endpoint
+
+AI 서버가 루틴 생성 작업의 진행 상태와 최종 결과를 Server-Sent Events(SSE)를 통해 실시간으로 Push하는 API로, 클라이언트는 단방향 스트리밍 연결을 통해 Polling 없이 낮은 지연 시간으로 작업 상태를 수신할 수 있다.
+
+**Endpoint**  
+`GET /api/routines/{task_id}/events`
+
+#### Request
+```json
+```
+| Location | Field | Type | Required | Description |
+|----------|-------|------|----------|-------------|
+| Path | `task_id` | `string (UUID)` | ✅ | 추적할 루틴 생성 작업의 고유 식별자 |
+| Query | `token` | `string` | ✅ | 인증 토큰 (SSE 연결 시 쿼리 파라미터 사용) |
+
+#### Response
+```json
+```
+| Status | Description |
+|--------|-------------|
+| `200 OK` | 루틴 생성 작업이 큐에 등록되고 task_id 반환 |
+| `400 Bad Request` | 필수 파라미터 누락 또는 요청 값 검증 실패 |
+| `401 Unauthorized` | 인증 토큰이 유효하지 않거나 만료됨 |
+| `422 Unprocessable Entity` | 요청 데이터 타입 또는 값 범위 오류 |
+| `429 Too Many Requests` | 요청 한도 초과 |
+| `500 Internal Server Error` | 서버 내부 오류 또는 작업 큐 연결 실패 |
+
 
 #### Progress Event Sequence (AI Worker가 발행하는 순서)
-
 ```
 1. progress (5%)   → "건강 점수 계산 중..."
 2. progress (15%)  → "카테고리 우선순위 분석 중..."
@@ -149,398 +248,106 @@ wss://api.exercise-routine.com/ws/routines/{task_id}?token={access_token}
 #### Example
 
 <details>
-<summary>WebSocket check</summary>
-
-**Complete**
-```json
-{
-  "type": "completed",
-  "task_id": "550e8400-e29b-41d4-a716-446655440000",
-  "data": {
-    "status": "completed",
-    "progress": 100,
-    "current_step": "완료",
-    "routines": [
-      {
-        "routine_id": "routine_001",
-        "routine_number": 1,
-        "reason": "아침 워밍업 루틴. 가장 심각한 목 건강을 중심으로 허리와 어깨를 함께 풀어 전반적인 상체 긴장 완화",
-        "category_weights": {
-          "목": 0.5,
-          "허리": 0.3,
-          "어깨": 0.2
-        },
-        "exercises": [
-          {
-            "exercise_id": "ex_001",
-            "name": "목 좌우 스트레칭",
-            "category": "목",
-            "duration": 30,
-            "difficulty": 1,
-            "calories": 2.5,
-            "description": "고개를 천천히 좌우로 기울여 목 옆 근육을 이완시키는 스트레칭",
-            "video_url": "https://cdn.example.com/videos/neck_side_stretch.mp4",
-            "thumbnail_url": "https://cdn.example.com/thumbs/neck_side_stretch.jpg"
-          }
-        ],
-        "total_duration": 175,
-        "estimated_calories": 12.8,
-        "created_at": "2024-01-04T12:00:25Z"
-      }
-    ]
-  },
-  "timestamp": "2024-01-04T12:00:25.456Z"
-}
-```
-
-**Error**
-```json
-{
-  "type": "error",
-  "task_id": "550e8400-e29b-41d4-a716-446655440000",
-  "data": {
-    "error_code": "LLM_SERVICE_UNAVAILABLE",
-    "error_message": "AI 서비스가 일시적으로 사용 불가합니다. 잠시 후 다시 시도해주세요.",
-    "retry_possible": true
-  },
-  "timestamp": "2024-01-04T12:00:15.789Z"
-}
-```
+<summary>Check</summary>
 </details>
+
 
 
 ---
 
 
-### 3. 작업 상태 조회 (Polling - 폴백용)
-* Endpoint: `/api/routines/status/{task_id}`
-* Method: `GET`
-* Function:
-  * WebSocket 연결 실패 시 폴백용 - 작업 상태를 HTTP GET으로 조회
-  * 2초 간격 Polling 권장하나 WebSocket 사용을 우선 권장
 
-#### Request Parameters
+## 공통 사항 (초기 설계용 최소 버전)
 
-| Parameter | Field | Type | Required | Explanation |
-|-----------|-------|------|----------|-------------|
-| Path      | `task_id` | `string (UUID)` | o | 작업 고유 식별자 |
-
-##### Request Headers
-
-| Header | Value | Required |
-|--------|-------|----------|
-| `Authorization` | `✍️` | o |
-
-#### Response
-| Status Code | Message | Description |
-|-------------|---------|-------------|
-|     200     | `{"task_id": ..., ✍️}` | 작업 상태 조회 성공 |
-| 404 Not Found | `{"detail": "Task not found or expired"}` | 존재하지 않거나 만료된 Task (TTL 1시간) |
-| 401 Unauthorized | `{"detail": "Invalid or expired token"}` | 인증 오류 |
-
-
-#### Field
-| Field | Type | Explanation |
-|-------|------|-------------|
-| `task_id` | `string (UUID)` | 작업 고유 식별자 |
-| `status` | `string` | 초기 상태 (pending) |
-| `progress` | `int` |  |
-| `current_step` | `string` |  |
-| `routines` | `` |  |
-| `error_message` | `string` |  |
-| `created_at` | `` |  |
-| `updated_at` | `` |  |
-
-#### Example
-
-<details>
-<summary><code>GET /api/routines/status/{task_id}</code></summary>
-
-**Response - 진행중**
+### 플래닝 결과 (예시, 확정 아님)
 ```json
 {
-  "task_id": "550e8400-e29b-41d4-a716-446655440000",
-  "status": "processing",
-  "progress": 60,
-  "current_step": "맞춤 운동 검색 중...",
-  "routines": null,
-  "error_message": null,
-  "created_at": "2024-01-04T12:00:00Z",
-  "updated_at": "2024-01-04T12:00:15Z"
-}
-```
+  "task_id": "string (UUID)",
 
-**Response - 완료**
-```json
-{
-  "task_id": "550e8400-e29b-41d4-a716-446655440000",
-  "status": "completed",
-  "progress": 100,
-  "current_step": "완료",
+  // 작업 상태
+  "status": "completed | in_progress | failed",
+  "progress": 100, // 0 ~ 100 (%)
+
   "routines": [
     {
       "routine_id": "routine_001",
       "routine_number": 1,
-      "reason": "아침 워밍업 루틴...",
-      "category_weights": {"목": 0.5, "허리": 0.3, "어깨": 0.2},
-      "exercises": [...],
-      "total_duration": 175,
-      "estimated_calories": 12.8
+
+      // 왜 이 루틴이 이렇게 구성되었는지 (LLM 설명 / 설문 기반)
+      "reason": "아침 워밍업 루틴으로 목 건강을 최우선으로 고려하여 허리와 어깨를 보조적으로 구성",
+
+      // 사용자 설문 기반 카테고리 가중치
+      "category_weights": {
+        "neck": 0.5,
+        "waist": 0.3,
+        "shoulder": 0.2
+      },
+
+      "exercises": [
+        {
+          "exercise_id": "ex_001",
+          "name": "목 좌우 스트레칭",
+          "category": "neck",
+
+          // 운동 유형에 따라 포즈 정확도 계산 방식이 달라짐
+          // hold: 유지형 (시간 기반)
+          // reps: 반복형 (횟수 기반)
+          "exercise_type": "hold",
+
+          // 운동 메타 정보
+          "duration": 30,        // seconds (hold일 경우)
+          "target_reps": null,   // reps일 경우만 사용
+          "difficulty": 1,
+
+          "description": "고개를 천천히 좌우로 기울여 목 옆 근육을 이완",
+
+          // 🔑 포즈 정확도 계산을 위한 최소 단위 정의
+          // 실제 keypoint 좌표는 실시간 분석에서 사용 (여기선 기준만 전달)
+          "pose_evaluation": {
+            "method": "angle_based",          // angle_based | distance_based | dtw
+            "keypoints": ["nose", "left_ear", "right_ear", "neck"],
+            "target_angles": {
+              "neck_lateral_flexion": {
+                "min": 20,
+                "max": 40
+              }
+            },
+            "scoring": {
+              "type": "continuous",           // continuous | threshold
+              "max_score": 100
+            }
+          }
+        }
+      ],
+
+      "total_duration": 175
     }
   ],
-  "error_message": null,
+
   "created_at": "2024-01-04T12:00:00Z",
   "updated_at": "2024-01-04T12:00:25Z"
 }
 ```
-</details>
-
----
-
-### 4. 작업 취소
-* Endpoint: `/api/routines/cancel/{task_id}`
-* Method: `DELETE`
-* Function:
-  * 진행 중인 루틴 생성 작업을 취소 요청
-  * WebSocket 연결된 클라이언트에게 취소 이벤트가 Push됨
-  * 이미 진행 중인 AI 처리는 즉시 중단되지 않을 수 있음
-
-#### Parameters
-
-| Field | Type | Required | Explanation |
-|-------|------|----------|-------------|
-| `task_id` | `string (UUID)` | o | 취소할 작업의 고유 식별자 |
-
-##### Request Headers
-| Header | Value | Required |
-|--------|-------|----------|
-| `Authorization` | `?` | o |
-
-#### Response
-| Status Code | Message | Description |
-|-------------|---------|-------------|
-| 204 No Content | (empty body) | 작업 취소 요청 접수됨 (응답 본문 없음) |
-| 404 Not Found | `{"detail": "Task not found"}` | 존재하지 않는 Task ID |
-| 409 Conflict | `{"detail": "Task already completed. Cannot cancel."}` | 이미 완료된 작업 |
-| 401 Unauthorized | `{"detail": "Invalid or expired token"}` | 인증 오류 |
-| 500 Internal Server Error | `{"detail": "Failed to revoke task"}` | 서버 내부 오류 |
-
-#### Example
-
-<details>
-<summary><code>DELETE /api/routines/cancel/{task_id}</code></summary>
-
-**Request**
-```bash
-curl -X DELETE "https://api.exercise-routine.com/api/routines/cancel/550e8400-e29b-41d4-a716-446655440000" \
-  -H "Authorization: ?"
-```
-
-**Response Code**: `204 No Content`
-
-**Response**: (empty body)
-
----
-
-**Error Case - 이미 완료된 작업**
-
-**Response Code**: `409 Conflict`
-```json
-{
-  "detail": "Task already completed. Cannot cancel."
-}
-```
-</details>
-
-**WebSocket Event (취소 시)**
-```json
-{
-  "type": "cancelled",
-  "task_id": "550e8400-e29b-41d4-a716-446655440000",
-  "data": {
-    "status": "cancelled",
-    "message": "사용자 요청에 의해 작업이 취소되었습니다."
-  },
-  "timestamp": "2024-01-04T12:00:10Z"
-}
-```
-
----
-
-### 5. 헬스 체크
-* Endpoint: `/api/health`
-* Method: `GET`
-* Function: API 서버 및 의존 서비스 상태 확인. 로드 밸런서, 모니터링 시스템용.
-
-#### Parameters
-**Request Headers**: None (Public endpoint)
-
-#### Response
-| Status Code | Message | Description |
-|-------------|---------|-------------|
-| 200 OK | `{"status": "healthy", "version": ..., "timestamp": ..., "services": {...}, "uptime": ...}` | 모든 서비스 정상 작동 |
-| 503 Service Unavailable | `{"status": "degraded", "version": ..., "services": {...}, "message": ...}` | 일부 서비스 장애 |
-
-##### Response Fields
-| Field | Type | Explanation |
-|-------|------|-------------|
-| `status` | `string` | 전체 상태 (`healthy`, `degraded`, `unhealthy`) |
-| `version` | `string` | API 버전 |
-| `timestamp` | `string (ISO 8601)` | 응답 생성 시각 |
-| `services` | `object` | 개별 서비스 상태 |
-| `services.redis_queue` | `string` | Redis Task Queue 상태 |
-| `services.redis_pubsub` | `string` | Redis Pub/Sub 상태 |
-| `services.celery_workers` | `object` | Celery Worker 상태 |
-| `services.celery_workers.active` | `integer` | 활성 Worker 수 |
-| `services.celery_workers.status` | `string` | Worker 전체 상태 |
-| `services.llm_service` | `string` | LLM 서비스 상태 |
-| `uptime` | `integer` | 서버 가동 시간(초) |
-| `message` | `string` | 상태 메시지 (degraded/unhealthy 시) |
-
-#### Example
-
-<details>
-<summary><code>GET /api/health</code></summary>
-
-**Request**
-```bash
-curl -X GET "https://api.exercise-routine.com/api/health"
-```
-
-**Response - 정상**
-
-**Response Code**: `200 OK`
-```json
-{
-  "status": "healthy",
-  "version": "1.0.0",
-  "timestamp": "2024-01-04T12:00:00Z",
-  "services": {
-    "redis_queue": "connected",
-    "redis_pubsub": "connected",
-    "celery_workers": {
-      "active": 4,
-      "status": "running"
-    },
-    "llm_service": "available"
-  },
-  "uptime": 86400
-}
-```
-
-**Response - 장애**
-
-**Response Code**: `503 Service Unavailable`
-```json
-{
-  "status": "degraded",
-  "version": "1.0.0",
-  "timestamp": "2024-01-04T12:00:00Z",
-  "services": {
-    "redis_queue": "connected",
-    "redis_pubsub": "disconnected",
-    "celery_workers": {
-      "active": 2,
-      "status": "degraded"
-    },
-    "llm_service": "available"
-  },
-  "message": "Redis Pub/Sub 연결 실패. Polling 방식만 사용 가능.",
-  "uptime": 86400
-}
-```
-</details>
-
----
-
-## 공통 사항
-
-### Authentication
-**방식**: ? (인증 방식 미정)
-
-**Header Format**
-```
-Authorization: ?
-```
-
-### Rate Limiting
-| Endpoint | Limit | Window | 초과 시 |
-|----------|-------|--------|---------|
-| `POST /generate` | 10 requests | 1분 | 429 + Retry-After 헤더 |
-| `GET /status/*` | 60 requests | 1분 | 429 + Retry-After 헤더 |
-| `DELETE /cancel/*` | 5 requests | 1분 | 429 |
-| WebSocket connections | 5 connections | 1분 | Connection refused |
-
-**Rate Limit Response**
-```json
-{
-  "detail": "Rate limit exceeded. Try again in 45 seconds",
-  "retry_after": 45
-}
-```
-
-**Response Headers**
-```
-X-RateLimit-Limit: 10
-X-RateLimit-Remaining: 0
-X-RateLimit-Reset: 1704283245
-Retry-After: 45
-```
 
 ### Error Response Format
-**Standard Error Structure**
 ```json
 {
-  "detail": "Detailed error message here",
-  "error_code": "ERROR_CODE_CONSTANT",
-  "timestamp": "2024-01-04T12:00:00Z",
-  "path": "/api/routines/status/invalid-id",
-  "request_id": "req_abc123"
+  "detail": "Error message",
+  "error_code": "ERROR_CODE"
 }
 ```
+| Code                  | HTTP Status | Description      |
+| --------------------- | ----------- | ---------------- |
+| `VALIDATION_ERROR`    | 422         | 요청 데이터 유효성 검증 실패 |
+| `TASK_NOT_FOUND`      | 404         | Task ID 존재하지 않음  |
+| `RATE_LIMIT_EXCEEDED` | 429         | 요청 한도 초과         |
+| `INTERNAL_ERROR`      | 500         | 서버 내부 오류         |
 
 
 
-**Error Codes**
-
-| Code | HTTP Status | Description | Retry |
-|------|-------------|-------------|-------|
-| `VALIDATION_ERROR` | 422 | 요청 데이터 유효성 검증 실패 | ❌ |
-| `TASK_NOT_FOUND` | 404 | Task ID 존재하지 않음 | ❌ |
-| `TASK_EXPIRED` | 404 | Task가 만료됨 (TTL 1시간) | ❌ |
-| `TASK_CANCELLED` | 409 | Task가 취소됨 | ❌ |
-| `TASK_ALREADY_COMPLETED` | 409 | 이미 완료된 Task | ❌ |
-| `UNAUTHORIZED` | 401 | 인증 실패 | ❌ |
-| `FORBIDDEN` | 403 | 권한 없음 | ❌ |
-| `RATE_LIMIT_EXCEEDED` | 429 | 요청 한도 초과 | ✅ (Retry-After) |
-| `QUEUE_FULL` | 503 | Task Queue 포화 | ✅ (30초 후) |
-| `LLM_SERVICE_UNAVAILABLE` | 503 | AI 서비스 일시 중단 | ✅ (60초 후) |
-| `REDIS_CONNECTION_FAILED` | 503 | Redis 연결 실패 | ✅ (10초 후) |
-| `INTERNAL_ERROR` | 500 | 서버 내부 오류 | ✅ (재시도 권장) |
-
-
-
-
-
-### CORS Policy
-**Allowed Origins**
-```
-https://exercise-routine.com
-https://app.exercise-routine.com
-http://localhost:3000 (개발 환경만)
-```
-
-**Allowed Methods**
-```
-GET, POST, DELETE, OPTIONS
-```
-
-**Allowed Headers**
-```
-Content-Type, Authorization, X-Request-ID
-```
-
-**Exposed Headers**
-```
-X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Reset
-```
+### 추후 추가
+* Authentication: 인증/인가 방식은 추후 적용
+* Rate Limiting: 과도한 요청 방지를 위해 Rate Limit 적용 예정 (초과 시 429 반환)
+* Error Response 상세 메타데이터: timestamp, path, request_id는 초기 단계에서는 생략
+* Error 재시도 시간 정책: Retry 가능 여부만 고려, 구체적인 시간은 운영 데이터 기반으로 결정
+* CORS Policy 상세 설정: 개발/운영 환경 확정 후 구체화
