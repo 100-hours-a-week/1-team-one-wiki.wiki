@@ -250,7 +250,7 @@ curl localhost:8000/docs
     - GCP 리전: `asia-northeast3a`
     - 퍼블릭 서브넷에 배치된 인스턴스는 외부와 직접 통신이 가능
 - **Nginx**
-    - GCE 내부에 Nginx를 설치해 도메일 기반 요청에 따라 내부 애플리케이션으로 라우팅
+    - GCE 내부에 Nginx를 설치해 도메인 기반 요청에 따라 내부 애플리케이션으로 라우팅
     - 포트별 서비스 분리를 통해 하나의 인스턴스에서 여러 역할을 수행할 수 있음
 - **Compute Engine (FE + BE + AI + DB)**
     - 머신 유형: `g2-standard-4`
