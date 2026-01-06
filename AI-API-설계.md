@@ -60,9 +60,11 @@
 
 **Request**
 ```json
+{✍️}
 ```
 **Response**
 ```json
+{✍️}
 ```
 </details>
 
@@ -110,6 +112,7 @@
 
 <details>
 <summary><code>GET /api/routines/status/{task_id}</code></summary>
+✍️
 </details>
 
 
@@ -151,6 +154,7 @@
 
 <details>
 <summary><code>DELETE /api/routines/cancel/{task_id}</code></summary>
+✍️
 </details>
 
 
@@ -198,6 +202,7 @@ API 서버 및 Redis, Celery Worker, LLM 서비스 등 주요 의존 서비스�
 #### Example
 <details>
 <summary><code>GET /api/health</code></summary>
+✍️
 </details>
 
 
@@ -251,6 +256,7 @@ AI 서버가 루틴 생성 작업의 진행 상태와 최종 결과를 Server-Se
 
 <details>
 <summary>Check</summary>
+✍️
 </details>
 
 
