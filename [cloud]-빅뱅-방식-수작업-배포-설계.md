@@ -45,7 +45,9 @@ CLI 친화성 | 높음 | 높음 | 중간 (Portal 중심) | 중간 | 공식 문�
 
 ## 4. GCP 기반 배포 구조
 - 단일 인스턴스 구성
-- Compute Engine: e2-medium (vCPU 2개, 메모리 4iB)
+- Compute Engine: e2-medium (vCPU 2개, 메모리 4GiB)
+  - Spring + Next.js + DB + AI 서버가 동시에 실행 가능한 최소한의 사양
+  - 초기에는 사용자 수가 적어 충분할 것으로 예상(모니터링 이후 e2-standard-2(vCPU2, 메모리 8GiB) 업그레이드)
 - 구성 요소: Next.js(SSR) + Spring Boot + FastAPI + DB(미정)
 - 네트워크: VPC 단일 퍼블릭 서브넷, Nginx 리버스 프록시
 
