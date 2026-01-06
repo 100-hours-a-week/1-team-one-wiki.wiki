@@ -1,5 +1,6 @@
 # 💻 개발자 키우기
 - 📖 [[Home Wiki | home]]
+- 📸 [[Photo | photo]]
 
 ## 📚 팀 위키
 - 🎨 [[Frontend Wiki | https://github.com/100-hours-a-week/1-team-one-fe/wiki]]
