@@ -82,9 +82,43 @@
 ```json
 {✍️}
 ```
-**Response**
+**Response:200**
 ```json
-{✍️}
+{
+  "task_id": "task_9f3a2c1b"
+}
+```
+
+**Response:400**
+```json
+{
+  "detail": "필수 파라미터가 누락되었거나 요청 값이 올바르지 않습니다.",
+  "error_code": "BAD_REQUEST"
+}
+```
+
+**Response:422**
+```json
+{
+  "detail": "요청 데이터의 타입 또는 값 범위가 유효하지 않습니다.",
+  "error_code": "UNPROCESSABLE_ENTITY"
+}
+```
+
+**Response:429**
+```json
+{
+  "detail": "요청 한도를 초과했습니다. 잠시 후 다시 시도해주세요.",
+  "error_code": "TOO_MANY_REQUESTS"
+}
+```
+
+**Response:429**
+```json
+{
+  "detail": "서버 내부 오류로 루틴 생성 작업을 처리할 수 없습니다.",
+  "error_code": "INTERNAL_SERVER_ERROR"
+}
 ```
 </details>
 
@@ -134,8 +168,75 @@
 #### Example
 
 <details>
-<summary><code>GET /api/routines/status/{task_id}</code></summary>
-✍️
+<summary><code>GET /api/routines/{task_id}</code></summary>
+
+**200 (진행중)**
+```json
+{
+  "task_id": "9f3a2c1b-7c1e-4a6b-9d3a-2c1b7c1e4a6b",
+  "status": "IN_PROGRESS",
+  "progress": 45,
+  "current_step": "ANALYZING_SURVEY",
+  "routines": null,
+  "summary": null,
+  "error_message": null,
+  "completed_at": null
+}
+```
+**200(완료)**
+```json
+{
+  "task_id": "9f3a2c1b-7c1e-4a6b-9d3a-2c1b7c1e4a6b",
+  "status": "COMPLETED",
+  "progress": 100,
+  "current_step": "DONE",
+  "routines": [
+    {
+      "routine_id": "routine_001",
+      "name": "Morning Stretch",
+      "exercises": [
+        { "exercise_id": "ex_01", "name": "Neck Stretch", "duration": 60 }
+      ]
+    }
+  ],
+  "summary": {
+    "total_routines": 1,
+    "total_exercises": 1
+  },
+  "error_message": null,
+  "completed_at": "2026-01-06T15:42:10Z"
+}
+```
+
+**200 (실패)**
+```json
+{
+  "task_id": "9f3a2c1b-7c1e-4a6b-9d3a-2c1b7c1e4a6b",
+  "status": "FAILED",
+  "progress": 100,
+  "current_step": "FAILED",
+  "routines": null,
+  "summary": null,
+  "error_message": "설문 데이터를 분석하는 과정에서 오류가 발생했습니다.",
+  "completed_at": "2026-01-06T15:40:02Z"
+}
+```
+
+**401**
+```json
+{
+  "detail": "인증 토큰이 유효하지 않거나 만료되었습니다.",
+  "error_code": "UNAUTHORIZED"
+}
+```
+
+**404**
+```json
+{
+  "detail": "존재하지 않거나 만료된 작업입니다.",
+  "error_code": "TASK_NOT_FOUND"
+}
+```
 </details>
 
 
@@ -176,8 +277,42 @@
 #### Example
 
 <details>
-<summary><code>DELETE /api/routines/cancel/{task_id}</code></summary>
-✍️
+<summary><code>DELETE /api/routines/{task_id}</code></summary>
+
+**200**  
+None
+
+**401**
+```json
+{
+  "detail": "인증 토큰이 유효하지 않거나 만료되었습니다.",
+  "error_code": "UNAUTHORIZED"
+}
+```
+
+**404**
+```json
+{
+  "detail": "존재하지 않는 작업입니다.",
+  "error_code": "TASK_NOT_FOUND"
+}
+```
+
+**409**
+```json
+{
+  "detail": "이미 완료된 작업으로 취소할 수 없습니다.",
+  "error_code": "TASK_ALREADY_COMPLETED"
+}
+```
+
+**500**
+```json
+{
+  "detail": "작업 취소 처리 중 서버 오류가 발생했습니다.",
+  "error_code": "INTERNAL_SERVER_ERROR"
+}
+```
 </details>
 
 
@@ -218,7 +353,40 @@ API 서버, LLM 서비스 등 주요 의존 서비스의 상태를 확인하기 
 #### Example
 <details>
 <summary><code>GET /api/health</code></summary>
-✍️
+
+**200 (100%)**
+```json
+{
+  "status": "healthy",
+  "version": "1.3.2",
+  "timestamp": "2026-01-06T16:12:45Z",
+  "services": {
+    "vector_db": "healthy",
+    "llm_service": "healthy"
+  }
+}
+```
+
+**200(not 100%)**
+```json
+{
+  "status": "degraded",
+  "version": "1.3.2",
+  "timestamp": "2026-01-06T16:13:02Z",
+  "services": {
+    "vector_db": "healthy",
+    "llm_service": "timeout"
+  }
+}
+```
+
+**503**
+```json
+{
+  "detail": "일부 핵심 의존 서비스가 정상적으로 동작하지 않습니다.",
+  "error_code": "SERVICE_UNAVAILABLE"
+}
+```
 </details>
 
 
