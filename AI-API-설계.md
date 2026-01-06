@@ -31,8 +31,10 @@
 
 #### Request
 ```json
-“survey”: ✍️, # 설문조사 응답
-“routine_count”: ✍️ # 생성할 루틴 개수
+{
+  “survey”: ✍️, # 설문조사 응답
+  “routine_count”: ✍️ # 생성할 루틴 개수
+}
 ```
 | Location | Field | Type | Required | Description |
 |----------|-------|------|----------|-------------|
@@ -205,8 +207,8 @@ API 서버 및 Redis, Celery Worker, LLM 서비스 등 주요 의존 서비스�
 ---
 
 
-### [구현 불확실] 실시간 상태 Push (SSE) API
-> AI서버->BE서버로 API 요청 방식 활용 시, 구현하지 않을 Endpoint
+### [임시] 실시간 상태 Push (SSE) API
+> :bulb: AI서버->BE서버로 API 요청 방식 활용 시, 구현하지 않을 Endpoint
 
 AI 서버가 루틴 생성 작업의 진행 상태와 최종 결과를 Server-Sent Events(SSE)를 통해 실시간으로 Push하는 API로, 클라이언트는 단방향 스트리밍 연결을 통해 Polling 없이 낮은 지연 시간으로 작업 상태를 수신할 수 있다.
 
