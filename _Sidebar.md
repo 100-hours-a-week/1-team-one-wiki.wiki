@@ -32,6 +32,7 @@
 <summary> 🏗️ 설계 단계 </summary>
 
 
+- [[2026.01.06 회의|2026.01.06-회의]]
 </details>
 <details>
 <summary> 🚀 개발 단계 (v1~v3) </summary>
