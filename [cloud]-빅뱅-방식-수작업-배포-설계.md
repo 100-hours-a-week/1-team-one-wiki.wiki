@@ -57,7 +57,7 @@ AI 서버 배포 | 클라우드 담당자(미카, 제임스) | - GCE에 SSH 접�
 4 | 백엔드 배포 | - 로컬에서 JAR 파일을 GCE로 전송:  `scp -i ~/.ssh/gcp-key ./build/libs/backend-0.0.1-SNAPSHOT.jar user@<ip>:/home/user/backend/`<br/>- GCE에서 기존 프로세스 종료:  `pkill -f 'backend-0.0.1-SNAPSHOT.jar'`<br/>- 새 JAR 실행:  `nohup java -jar backend-0.0.1-SNAPSHOT.jar > app.log 2>&1 &`<br/>- 로그 확인: `tail -f app.log`
 5 | 프론트엔드 배포 | - GCE에서 최신 코드 받기:`cd ~/frontend && git pull origin dev`<br/>- 의존성 설치:`npm install` <br/>- 프로덕션 빌드:`npm run build` <br/>- 기존 프로세스 종료:`pkill -f 'next'` <br/>- Next.js 서버 실행:`nohup npm start > frontend.log 2>&1 &` <br/>- Nginx 설정 reload (필요 시):`sudo nginx -s reload`<br/> 
 6 | AI 서버 배포 | - GCE에서 최신 코드 받기:  `cd ~/ai && git pull origin dev`<br/>- 가상환경 활성화:  `source venv/bin/activate`<br/>- 의존성 설치: `pip install -r requirements.txt`<br/>- 기존 프로세스 종료:  `pkill -f 'uvicorn'`<br/>- FastAPI 서버 실행:  `nohup uvicorn main:app --host 0.0.0.0 --port 8000 > ai.log 2>&1 &`<br/>- 로그 확인: `tail -f ai.log`
-7 | 로그 확인 | 각 서버 로그(nohup, uvicorn, nginx 등) 확인하여 정상 작동 여부 점검
+7 | 로그 및 상태 확인 | 각 서버 로그(nohup, uvicorn, nginx 등) 확인하여 정상 작동 여부 점검<br/>- 실행 중인 프로세스 확인 `ps aux`<br/>- 프로세스 리소스 확인 `top` <br/>- 로그 모니터링 `tail -f` <br/>- 시스템 리소스 모니터링 `free -h`, `df-h`<br/>서비스 헬스체크 `curl`로 확인
 8 | 도메인 접근 확인 | FE/BE/AI 경로가 연결된 도메인 주소로 접근 가능 여부 확인 및 주요 기능 테스트 수행
 9 | 완료 보고 | - 각 파트별 담당자가 기능 테스트 결과 보고<br/>- 클라우드 담당자가 최종 배포 완료 확인 후 팀 전체 공유<br/>- 배포 시간, 발생한 이슈 및 해결 방법 기록
 
