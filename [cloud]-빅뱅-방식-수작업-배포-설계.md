@@ -134,11 +134,106 @@ AI Server | 약 3~5분 | 약 1~3분 (Uvicorn 재기동)
 > ✅ MVP/테스트 환경에서는 보안성과 편의성을 고려하여 SCP 사용을 선택
 > 
 ---
-### `deploy.sh` – 배포 스크립트 - 작성 전
+### `deploy.sh` – 배포/롤백 스크립트 - 작성 전
+> 임시 배포 명령어 (프론트엔드 스택 확정 후 배포 스크립트와 함께 업데이트)
+```
 
----
-### `rollback.sh` – 롤백 스크립트 - 작성 전
----
+Frontend(Next.js + SSR)
+# 1. GCE 접속
+ssh -i <key> user@<ip>
+
+# 2. 최초 1회: 프로젝트 clone
+cd ~/frontend
+git clone https://github.com/<repo>.git .
+
+# 3. 업데이트 시
+git pull origin main
+
+# 4. 의존성 설치 (변경 시에만)
+npm install
+
+# 5. 빌드
+npm run build
+
+# 6-A. SSR 사용 (Next.js 서버 실행)
+pkill -f 'next start'
+nohup npm start > ~/frontend.log 2>&1 &
+
+# 6-B. SSG/Next.js (정적 파일, Nginx 서빙)
+sudo cp -r out/* /var/www/html/
+sudo systemctl reload nginx
+```
+
+```
+Backend(SpringBoot)
+# 1. 로컬에서 빌드
+./gradlew clean build -x test
+
+# 2. JAR 파일 서버로 전송
+scp -i ~/.ssh/gcp-key \
+    ./build/libs/backend-0.0.1-SNAPSHOT.jar \
+    user@<ip>:/home/user/backend/
+
+# 3. 서버 접속
+ssh -i ~/.ssh/gcp-key user@<ip>
+
+# 4. 기존 프로세스 종료
+pkill -f 'backend-0.0.1-SNAPSHOT.jar'
+
+# 5. 새 JAR 실행
+cd ~/backend
+nohup java -jar backend-0.0.1-SNAPSHOT.jar > app.log 2>&1 &
+
+# 6. 확인
+tail -f app.log
+curl localhost:8080 또는
+curl localhost:8080/actuator/health
+
+왜 로컬 빌드?
+- 빌드 환경이 로컬에 이미 구성됨 (Gradle, JDK)
+- 서버 리소스 절약
+- JAR는 완전한 실행 파일 (의존성 포함)
+```
+
+```
+AI 서버(FastAPI)
+# 1. 서버 접속
+ssh user@<ip>
+
+# 2. 최초 1회: 프로젝트 clone
+cd ~/ai
+git clone https://github.com/<repo>.git .
+
+# 3. 가상환경 생성 (최초 1회)
+python3 -m venv venv
+
+# 4. 업데이트 시
+git pull origin main
+
+# 5. 가상환경 활성화
+source venv/bin/activate
+
+# 6. 의존성 업데이트
+pip install -r requirements.txt
+
+# 7. 기존 프로세스 종료
+pkill -f 'uvicorn'
+
+# 8. FastAPI 실행
+nohup uvicorn main:app --host 0.0.0.0 --port 8000 > ai.log 2>&1 &
+
+# 9. 확인
+tail -f ai.log
+curl localhost:8000/docs
+```
+
+왜 Git Pull?
+- Python은 인터프리터 언어 (빌드 불필요)
+- `requirements.txt` 변경 추적 용이
+- 롤백 간편 (`git checkout`)
+```
+
+--- 
 <br/>
 
 # 🖼️ 수작업 배포 아키텍처 다이어그램
@@ -166,6 +261,8 @@ AI Server | 약 3~5분 | 약 1~3분 (Uvicorn 재기동)
     - 도메인 기반 접근이 가능하도록 설정
 - **Cloud Storage**
     - 정적 리소스(이미지, 파일 등) 저장 용도로 연동
+--- 
+<br/>
 
 # 🔎 향후 계획
 ### 1. 현재 방식의 한계점 및 리스크 분석
