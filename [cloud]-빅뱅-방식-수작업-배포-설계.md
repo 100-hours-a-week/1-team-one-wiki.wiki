@@ -150,9 +150,14 @@ AI Server | 약 3~5분 | 약 1~3분 (Uvicorn 재기동)
 배포 담당자 로컬
 └── deploy/
     ├── scripts/
-    │   ├── deploy.sh          # 전체 배포 자동화 스크립트
-    │   └── rollback.sh        # 롤백 스크립트
-    └── README.md              # 배포 가이드
+    │   ├── deploy-all.sh        # 전체 배포 스크립트 
+    │   ├── deploy-frontend.sh   # 프론트엔드 배포 스크립트
+    │   ├── deploy-backend.sh    # 백엔드 배포 스크립트
+    │   ├── deploy-ai.sh         # AI 서버 배포 스크립트
+    │   ├── rollback-frontend.sh # 프론트엔드 롤백 스크립트 
+    │   ├── rollback-backend.sh  # 백엔드 롤백 스크립트 
+    │   └── rollback-ai.sh       # AI 서버 롤백 스크립트 
+    └── README.md                # 배포 가이드
 ```
 #### 📁 디렉토리 구조 (GCE 인스턴스)
 ```bash
@@ -163,16 +168,18 @@ AI Server | 약 3~5분 | 약 1~3분 (Uvicorn 재기동)
 │   ├── package.json
 │   ├── next.config.js
 │   └── frontend.log           # Next.js 실행 로그
-├── backend/                   # Spring Boot JAR 파일
-│   ├── backend-0.0.1-SNAPSHOT.jar
-│   └── app.log
+├── backend/                   # Spring Boot 백엔드
+│   ├── backend.jar            # 실행 중인 JAR (심볼릭 링크)
+│   ├── backend.log            # Spring Boot 실행 로그
+│   └── release/               # 버전 관리
+│       └── backend-20250107163045.jar
 ├── ai/                        # FastAPI 프로젝트
-│   ├── venv/
+│   ├── venv/                  # Python 가상환경
 │   ├── main.py
 │   ├── requirements.txt
-│   └── ai.log
-└── backups/                   # 백업 디렉토리 
-    └── db/
+│   └── ai.log                 # FastAPI 실행 로그
+└── backups/                   # 백업 디렉토리
+    └── db/                    # DB 덤프 파일
 ```
 
 ### 🔐 파일 전송 방식: SCP
@@ -185,106 +192,273 @@ AI Server | 약 3~5분 | 약 1~3분 (Uvicorn 재기동)
 > ✅ MVP/테스트 환경에서는 보안성과 편의성을 고려하여 SCP 사용을 선택
 > 
 ---
-### `deploy.sh` – 배포/롤백 스크립트 - 작성 전
-> 임시 배포 명령어 (프론트엔드 서빙 방식 확정 후 배포 스크립트와 함께 업데이트)
+
+### 전체 배포 스크립트 (`deploy-all.sh`)
+```bash
+#!/bin/bash
+# -e : 명령어 하나라도 실패(exit code ≠ 0)하면 즉시 스크립트 중단
+# -u : 선언되지 않은 변수 사용 시 즉시 에러 (오타/누락 방지)
+# -o pipefail : 파이프라인(|) 중 하나라도 실패하면 전체 실패로 처리
+set -euo pipefail
+
+echo "전체 배포 시작"
+
+echo "[1/3] 백엔드 배포 중..."
+./deploy-backend.sh
+
+echo "[2/3] 프론트엔드 배포 중..."
+./deploy-frontend.sh
+
+echo "[3/3] AI 서버 배포 중..."
+./deploy-ai.sh
+
+echo "전체 배포 완료"
 ```
 
-# Frontend(Next.js)
+<br/>
+
+### 📝 개별 서비스 배포 명령어 및 배포 스크립트
+**Frontend (Next.js + SSR)**
+```bash
 # 1. GCE 접속
-ssh -i <key> user@<ip>
+ssh -i ~/.ssh/gcp-key user@<ip>
 
 # 2. 최초 1회: 프로젝트 clone
+cd ~
+git clone https://github.com/<repo>.git frontend
 cd ~/frontend
-git clone https://github.com/<repo>.git .
 
-# 3. 업데이트 시
+# 3. 배포 시작 - 최신 코드 받기
 git pull origin main
 
-# 4. 의존성 설치 (변경 시에만)
-npm install
+# 4. 의존성 설치 (package.json 변경 시)
+npm ci
 
-# 5. 빌드
+# 5. 프로덕션 빌드
 npm run build
 
-# 6-A. SSR 사용 (Next.js 서버 실행)
+# 6. 기존 Next.js 프로세스 종료
 pkill -f 'next start'
-nohup npm start > ~/frontend.log 2>&1 &
 
-# 6-B. SSG/Next.js (정적 파일, Nginx 서빙)
-sudo cp -r out/* /var/www/html/
-sudo systemctl reload nginx
+# 7. Next.js SSR 서버 실행
+nohup npm start > ~/frontend/frontend.log 2>&1 &
+
+# 8. 로그 확인
+tail -f ~/frontend/frontend.log
+
+# 9. 프로세스 및 서비스 확인
+ps aux | grep node
+curl localhost:3000
+```
+**왜 Git Pull 방식?**
+- Next.js는 소스 코드 + 빌드 결과물 + 의존성이 모두 필요하여 Git으로 버전 관리하는 것이 자연스러움
+- `git checkout <commit-hash>`로 간편한 롤백 가능
+- 서버 환경에서 직접 빌드하여 프로덕션 환경과 100% 일치 보장
+
+<br/>
+
+**프론트엔드 개별 배포 스크립트 (`deploy-frontend.sh`)**
+```bash
+#!/bin/bash
+
+SSH_KEY="~/.ssh/gcp-key"
+SERVER_USER="user"
+SERVER_IP="<ip>"
+
+echo "프론트엔드 배포 시작"
+
+ssh -i $SSH_KEY $SERVER_USER@$SERVER_IP << 'EOF'
+    echo "1. 최신 코드 가져오기..."
+    cd ~/frontend
+    git pull origin main
+    
+    echo "2. 의존성 설치..."
+    npm ci
+    
+    echo "3. 프로덕션 빌드..."
+    npm run build
+    
+    echo "4. 기존 프로세스 종료..."
+    pkill -f 'next start'
+    sleep 2
+    
+    echo "5. Next.js SSR 서버 시작..."
+    nohup npm start > ~/frontend/frontend.log 2>&1 &
+    
+    sleep 3
+    curl -fsS http://localhost:3000 >/dev/null
+EOF
+
+echo "프론트엔드 배포 완료!"
 ```
 
-```
-# Backend(SpringBoot)
+<br/>
+
+**Backend (Spring Boot)**
+```bash
+# 사전 조건: 서버에 ~/backend/release 디렉토리가 이미 존재해야 함 (최초 1회 생성 완료)
+
+# === 로컬 환경 ===
+
 # 1. 로컬에서 빌드
+cd /path/to/backend
 ./gradlew clean build -x test
 
-# 2. JAR 파일 서버로 전송
+# 2. JAR 파일 서버로 전송 (타임스탬프 포함)
+TIMESTAMP=$(date +%Y%m%d%H%M%S)
 scp -i ~/.ssh/gcp-key \
     ./build/libs/backend-0.0.1-SNAPSHOT.jar \
-    user@<ip>:/home/user/backend/
+    user@<ip>:~/backend/release/backend-$TIMESTAMP.jar
+
+# === 서버 환경 ===
 
 # 3. 서버 접속
 ssh -i ~/.ssh/gcp-key user@<ip>
 
 # 4. 기존 프로세스 종료
-pkill -f 'backend-0.0.1-SNAPSHOT.jar'
+pkill -f 'backend.jar'
 
-# 5. 새 JAR 실행
+# 5. 심볼릭 링크 생성
 cd ~/backend
-nohup java -jar backend-0.0.1-SNAPSHOT.jar > app.log 2>&1 &
+ln -sf ~/backend/release/backend-$TIMESTAMP.jar ~/backend/backend.jar
 
-# 6. 확인
-tail -f app.log
-curl localhost:8080 또는
+# 6. 새 JAR 실행
+nohup java -jar ~/backend/backend.jar > ~/backend/backend.log 2>&1 &
+
+# 7. 로그 및 헬스 체크
+tail -f ~/backend/backend.log
 curl localhost:8080/actuator/health
 ```
-### 왜 로컬 빌드?
-- 빌드 환경이 로컬에 이미 구성됨 (Gradle, JDK)
-- 서버 리소스 절약
-- JAR는 완전한 실행 파일 (의존성 포함)
+**왜 로컬 빌드?**
+- 빌드 환경이 로컬에 이미 구성되어 있음 (Gradle, JDK)
+- 서버 리소스 절약 (빌드는 CPU/메모리 많이 사용)
+- JAR는 완전한 실행 파일로 모든 의존성 포함
 
+<br/>
 
+**백엔드 개별 배포 스크립트 (`deploy-backend.sh`)**
+```bash
+#!/bin/bash
 
+SSH_KEY="~/.ssh/gcp-key"
+SERVER_USER="user"
+SERVER_IP="<ip>"
+BACKEND_JAR="./build/libs/backend-0.0.1-SNAPSHOT.jar"
+
+# 타임스탬프 생성
+TIMESTAMP=$(date +%Y%m%d%H%M%S)
+
+echo "백엔드 배포 시작..."
+
+# 1. 로컬 빌드
+echo "1. 로컬 빌드 중..."
+./gradlew clean build -x test || exit 1
+
+# 2. JAR 파일 전송
+echo "2. JAR 파일 전송 중..."
+scp -i $SSH_KEY $BACKEND_JAR $SERVER_USER@$SERVER_IP:~/backend/release/backend-$TIMESTAMP.jar || exit 1
+
+# 3. 서버에서 배포 실행
+echo "3. 서버에서 배포 실행 중..."
+ssh -i $SSH_KEY $SERVER_USER@$SERVER_IP << EOF
+    mkdir -p ~/backend/release
+    
+    # 기존 프로세스 종료
+    pkill -f 'backend.jar' || echo "기존 백엔드 없음"
+    sleep 2
+    
+    # 심볼릭 링크 생성
+    cd ~/backend
+    ln -sf ~/backend/release/backend-$TIMESTAMP.jar ~/backend/backend.jar
+    
+    # 새 JAR 실행
+    nohup java -jar ~/backend/backend.jar > ~/backend/backend.log 2>&1 &
+    
+    # 프로세스 확인
+    sleep 3
+    curl -fsS http://localhost:8080/actuator/health >/dev/null
+
+echo "백엔드 배포 완료!"
+
+EOF
 ```
-# AI 서버(FastAPI)
+
+<br/>
+**AI 서버 (FastAPI)**
+```bash
 # 1. 서버 접속
-ssh user@<ip>
+ssh -i ~/.ssh/gcp-key user@<ip>
 
 # 2. 최초 1회: 프로젝트 clone
+cd ~
+git clone https://github.com/<repo>.git ai
 cd ~/ai
-git clone https://github.com/<repo>.git .
 
 # 3. 가상환경 생성 (최초 1회)
 python3 -m venv venv
 
-# 4. 업데이트 시
+# 4. 배포 시작 - 최신 코드 받기
 git pull origin main
 
 # 5. 가상환경 활성화
 source venv/bin/activate
 
-# 6. 의존성 업데이트
+# 6. 의존성 설치 (requirements.txt 변경 시)
 pip install -r requirements.txt
 
 # 7. 기존 프로세스 종료
 pkill -f 'uvicorn'
 
-# 8. FastAPI 실행
-nohup uvicorn main:app --host 0.0.0.0 --port 8000 > ai.log 2>&1 &
+# 8. FastAPI 서버 실행
+nohup uvicorn main:app --host 0.0.0.0 --port 8000 > ~/ai/ai.log 2>&1 &
 
-# 9. 확인
-tail -f ai.log
+# 9. 로그 및 API 문서 확인
+tail -f ~/ai/ai.log
 curl localhost:8000/docs
 ```
+**왜 Git Pull 방식?**
 
-
-### 왜 Git Pull?
-- Python은 인터프리터 언어 (빌드 불필요)
+- Python은 인터프리터 언어로 빌드 불필요
 - `requirements.txt` 변경 추적 용이
-- 롤백 간편 (`git checkout`)
+- `git checkout`으로 간편한 롤백
+- 가상환경(venv)으로 의존성 격리 및 관리
 
+<br/>
+**AI 서버 개별 배포 (deploy-ai.sh)**
+```bash
+#!/bin/bash
+
+SSH_KEY="~/.ssh/gcp-key"
+SERVER_USER="user"
+SERVER_IP="<ip>"
+
+echo "AI 서버 배포 시작"
+
+ssh -i $SSH_KEY $SERVER_USER@$SERVER_IP << 'EOF'
+    echo "1. 최신 코드 가져오기..."
+    cd ~/ai
+    git pull origin main
+    
+    echo "2. 가상환경 활성화..."
+    source venv/bin/activate
+    
+    echo "3. 의존성 설치..."
+    pip install -r requirements.txt
+    
+    echo "4. 기존 프로세스 종료..."
+    pkill -f 'uvicorn'
+    sleep 2
+    
+    echo "5. FastAPI 서버 시작..."
+    nohup uvicorn main:app --host 0.0.0.0 --port 8000 > ~/ai/ai.log 2>&1 &
+    
+    # 프로세스 확인
+    sleep 3
+    curl -fsS http://localhost:8000/docs >/dev/null
+EOF
+
+echo "AI 서버 배포 완료!"
+```
 
 --- 
 <br/>
