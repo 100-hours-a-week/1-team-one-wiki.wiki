@@ -61,7 +61,7 @@ AI Server | FastAPI (Python) | 40MB ~ 60MB | 80MB ~ 150MB | 200MB | LLM 모델�
 Database | MySQL (Docker) | 300MB ~ 400MB | 500MB ~ 800MB | 1GB (my.cnf 설정) | OS 캐시를 제외한 순수 프로세스 메모리.
 System/Etc | Ubuntu + Nginx | 300MB ~ 400MB | 400MB ~ 500MB | - | OS 커널, SSH, 로깅, Nginx 등 기본 점유.
 총합 (Total) | - | ~1.5GB | ~2GB ~ 3GB+ | 4GB (e2-medium) | 부하가 늘어날 시 4GB 한계에 도달함.
-  - Spring + Next.js + DB + AI 서버가 동시에 실행 가능한 최소한의 사양
+- Spring + Next.js + DB + AI 서버가 동시에 실행 가능한 최소한의 사양
   - 초기에는 사용자 수가 적어 충분할 것으로 예상(모니터링 이후 e2-standard-2(vCPU2, 메모리 8GiB) 업그레이드)
   - 속도가 느려지겠지만 스왑 메모리를 2GB ~ 4GB 정도 설정 필요
   - Java의 빌드는 메모리를 많이 사용하므로 로컬에서 진행해야 함
