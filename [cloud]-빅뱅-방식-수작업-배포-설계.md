@@ -135,10 +135,10 @@ AI Server | 약 3~5분 | 약 1~3분 (Uvicorn 재기동)
 > 
 ---
 ### `deploy.sh` – 배포/롤백 스크립트 - 작성 전
-> 임시 배포 명령어 (프론트엔드 스택 확정 후 배포 스크립트와 함께 업데이트)
+> 임시 배포 명령어 (프론트엔드 서빙 방식 확정 후 배포 스크립트와 함께 업데이트)
 ```
 
-Frontend(Next.js + SSR)
+# Frontend(Next.js)
 # 1. GCE 접속
 ssh -i <key> user@<ip>
 
@@ -165,7 +165,7 @@ sudo systemctl reload nginx
 ```
 
 ```
-Backend(SpringBoot)
+# Backend(SpringBoot)
 # 1. 로컬에서 빌드
 ./gradlew clean build -x test
 
@@ -196,7 +196,7 @@ curl localhost:8080/actuator/health
 ```
 
 ```
-AI 서버(FastAPI)
+# AI 서버(FastAPI)
 # 1. 서버 접속
 ssh user@<ip>
 
