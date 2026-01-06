@@ -1,7 +1,7 @@
 # AI API 설계 문서
 
-> 설계 단계에서 작성된 명세서로, 추후 구현 단계에서 로직에 따라 데이터 스키마가 변경될 수 있음
-
+> 설계 단계에서 작성된 명세서로, 추후 구현 단계에서 로직에 따라 데이터 스키마가 변경될 수 있음  
+> [Google Sheet](https://docs.google.com/spreadsheets/d/1r4NZmMe8KqGv96QwOdPSX44H5qY-w8YJR4NU99IVZCA/edit?gid=0#gid=0)
 
 | Version | Date | Changes |
 |---------|------|---------|
