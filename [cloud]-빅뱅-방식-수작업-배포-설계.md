@@ -461,6 +461,169 @@ EOF
 echo "AI 서버 배포 완료!"
 ```
 
+<br/>
+
+### 롤백 방법
+- 프론트엔드, AI 서버
+  - Git 커밋 단위 롤백
+  - 지정한 커밋으로 코드 되돌린 후, 재빌드(재설치) 및 재기동 
+- 백엔드
+  - 빌드된 JAR 파일 단위 롤백
+  - release/ 디렉토리에 보관된 이전 JAR 중 선택
+  - 심볼릭 링크(backend.jar)만 교체하여 즉시 롤백 가능
+프론트엔드 롤백 스크립트(`rollback-frontend.sh`)
+```bash
+#!/bin/bash
+
+# 프론트엔드 롤백 스크립트
+
+SSH_KEY="~/.ssh/gcp-key"
+SERVER_USER="user"
+SERVER_IP="<ip>"
+
+echo "프론트엔드 롤백"
+
+# 서버에서 Git 커밋 히스토리 조회
+echo "사용 가능한 커밋 히스토리:"
+ssh -i $SSH_KEY $SERVER_USER@$SERVER_IP << 'EOF'
+    cd ~/frontend
+    git log --oneline -10
+EOF
+
+read -p "롤백할 커밋 해시 입력: " COMMIT_HASH
+
+if [ -z "$COMMIT_HASH" ]; then
+    echo "커밋 해시를 입력하세요"
+    exit 1
+fi
+
+# 롤백 실행
+echo "롤백 실행 중"
+ssh -i $SSH_KEY $SERVER_USER@$SERVER_IP << EOF
+    cd ~/frontend
+    
+    git checkout $COMMIT_HASH || exit 1
+    
+    npm ci
+    
+    npm run build
+    
+    pkill -f 'next start'
+
+    nohup npm start > ~/frontend/frontend.log 2>&1 &
+    
+    sleep 3
+		curl -fsS http://localhost:3000 >/dev/null
+EOF
+
+echo "롤백 완료"
+```
+
+<br/>
+
+백엔드 롤백 스크립트(`rollback-backend.sh`)
+```bash
+#!/bin/bash
+# 백엔드 롤백 스크립트
+
+SSH_KEY="~/.ssh/gcp-key"
+SERVER_USER="user"
+SERVER_IP="<ip>"
+
+echo "백엔드 롤백"
+
+# 서버에서 사용 가능한 버전 목록 조회
+echo "사용 가능한 백엔드 버전:"
+ssh -i $SSH_KEY $SERVER_USER@$SERVER_IP << 'EOF'
+    ls -lt ~/backend/release/backend-*.jar | head -10 | nl
+EOF
+
+read -p "롤백할 버전 번호 입력 (1=최신, 2=이전...): " VERSION_NUM
+
+if [ -z "$VERSION_NUM" ]; then
+    echo "버전 번호를 입력하세요"
+    exit 1
+fi
+
+# 롤백 실행
+echo "롤백 실행 중"
+ssh -i $SSH_KEY $SERVER_USER@$SERVER_IP << EOF
+    # 선택한 버전 찾기
+    TARGET_JAR=\$(ls -t ~/backend/release/backend-*.jar | sed -n ${VERSION_NUM}p)
+    
+    if [ -z "\$TARGET_JAR" ]; then
+        echo "해당 버전을 찾을 수 없습니다"
+        exit 1
+    fi
+    
+    echo "롤백 대상: \$TARGET_JAR"
+    
+    pkill -f 'backend.jar'
+    sleep 2
+    
+    # 심볼릭 링크 재생성
+    cd ~/backend
+    ln -sf \$TARGET_JAR backend.jar
+    
+    nohup java -jar -Xmx512m ~/backend/backend.jar > ~/backend/backend.log 2>&1 &
+    
+    sleep 3
+    curl -fsS http://localhost:8080/actuator/health >/dev/null
+EOF
+
+echo "롤백 완료"
+```
+
+<br/>
+
+AI 서버 롤백 스크립트(`rollback-ai.sh`)
+```bash
+#!/bin/bash
+
+# AI 서버 롤백 스크립트
+
+SSH_KEY="~/.ssh/gcp-key"
+SERVER_USER="user"
+SERVER_IP="<ip>"
+
+echo "AI 서버 롤백"
+
+# 서버에서 Git 커밋 히스토리 조회
+echo "사용 가능한 커밋 히스토리:"
+ssh -i $SSH_KEY $SERVER_USER@$SERVER_IP << 'EOF'
+    cd ~/ai
+    git log --oneline -10
+EOF
+
+read -p "롤백할 커밋 해시 입력: " COMMIT_HASH
+
+if [ -z "$COMMIT_HASH" ]; then
+    echo "커밋 해시를 입력하세요"
+    exit 1
+fi
+
+# 롤백 실행
+echo "롤백 실행 중"
+ssh -i $SSH_KEY $SERVER_USER@$SERVER_IP << EOF
+    cd ~/ai
+    
+    git checkout $COMMIT_HASH || exit 1
+    
+    source venv/bin/activate
+    
+    pip install -r requirements.txt
+    
+    pkill -f 'uvicorn'
+    sleep 2
+    nohup uvicorn main:app --host 0.0.0.0 --port 8000 > ~/ai/ai.log 2>&1 &
+    
+    sleep 3
+    curl -fsS http://localhost:8000/docs >/dev/null
+EOF
+
+echo "롤백 완료"
+```
+
 --- 
 <br/>
 
