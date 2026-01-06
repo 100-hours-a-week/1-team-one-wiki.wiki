@@ -3,8 +3,9 @@
 
 | Version | Date | Changes |
 |---------|------|---------|
-| 1.0.0 | 2024-01-04 | 초기 API 설계 (수정 필요) |
-| 1.0.1 | 2024-01-05 | 수정할 부분 ✍️ 처리 (수정 필요) |
+| 1.0.0 | 2024-01-04 | 초기 API 설계 |
+| 1.0.1 | 2024-01-05 | 수정할 부분 ✍️ 처리 |
+| 1.0.2 | 2024-01-06 | 데이터 스키마 수정: hold/rep 반영 |
 
 
 ---
@@ -21,19 +22,14 @@
 
 
 
-
----
-
-
-
 ## API 엔드포인트 목록
-| No.|             Endpoint             |  Method  | Description |
-|----|----------------------------------|----------|-------------|
-| 1  | `/api/routines/generate`         |  `POST`  | 루틴 생성 요청 |
-| 2  | `/api/routines/status/{task_id}` |  `GET`   | 작업 상태 조회 (폴백용) |
-| 3  | `/api/routines/cancel/{task_id}` | `DELETE` | 작업 취소 |
-| 4  | `/api/health`                    |   `GET`  | 헬스 체크 |
-| *  | `/api/routines/{task_id}`        |  `SSE`   | 실시간 push 알림 (Event Stream) |
+| No.|            Path             |  Method  | Description |
+|----|-----------------------------|----------|-------------|
+| 1  | `/api/routines`             |  `POST`  | 루틴 생성 요청 |
+| 2  | `/api/routines/{task_id}`   |  `GET`   | 작업 상태 조회 (폴백용) |
+| 3  | `/api/routines/{task_id}`   | `DELETE` | 작업 취소 |
+| 4  | `/api/health`               |  `GET`   | 헬스 체크 |
+| *  | `/api/routines/{task_id}`   |  `SSE`   | 실시간 push 알림 (Event Stream) |
 
 
 
@@ -45,15 +41,16 @@
 사용자의 건강 설문조사 응답을 분석하여 맞춤형 운동 루틴 생성 작업을 큐에 등록하고, 작업 식별자를 반환한다.
 
 **Endpoint**  
-`POST /api/routines/generate`
+`POST /api/routines`
 
 #### Request
 ```json
 {
-  “survey”: ✍️, # 설문조사 응답
-  “routine_count”: ✍️ # 생성할 루틴 개수
+  "survey": "*survey",    // 설문조사 응답
+  "routine_count": "int"  // 생성할 루틴 개수
 }
 ```
+
 | Location | Field | Type | Required | Description |
 |----------|-------|------|----------|-------------|
 | Header | `Content-Type` | `string` | ✅ | application/json |
@@ -61,12 +58,15 @@
 
 #### Response
 ```json
+{
+  "task_id": "string" // 생성된 루틴 생성 작업의 고유 식별자
+}
 ```
+
 | Status | Description |
 |--------|-------------|
 | `200 OK` | 루틴 생성 작업이 큐에 등록되고 task_id 반환 |
 | `400 Bad Request` | 필수 파라미터 누락 또는 요청 값 검증 실패 |
-| `401 Unauthorized` | 인증 토큰이 유효하지 않거나 만료됨 |
 | `422 Unprocessable Entity` | 요청 데이터 타입 또는 값 범위 오류 |
 | `429 Too Many Requests` | 요청 한도 초과 |
 | `500 Internal Server Error` | 서버 내부 오류 또는 작업 큐 연결 실패 |
@@ -94,7 +94,7 @@
 루틴 생성 작업의 현재 상태와 진행 정보를 HTTP GET 방식으로 조회할 수 있는 폴백용 API (2초 간격 Polling 권장)
 
 **Endpoint**  
-`GET /api/routines/status/{task_id}`
+`GET /api/routines/{task_id}`
 
 #### Request
 ```json
@@ -107,16 +107,19 @@
 
 #### Response
 ```json
-// 그냥 예시
+// 그냥 예시 - 확정 아님, 수정될 수 있음
 {
-  "task_id": "string (UUID)",
-  "status": "string",
-  "progress": "✍️",
-  "current_step": "✍️",
-  "routines": "✍️",
-  "error_message": "✍️",
-  "created_at": "✍️",
-  "updated_at": "✍️"
+  "task_id": "string (UUID)", // 조회할 루틴 생성 작업의 고유 식별자
+  "status": "string",         // 작업 상태
+  "progress": "int",          // 작업 진행도 (%)
+  "current_step": "string",   // 현재 진행 중인 단계
+  "routines": "*routines",    // 작업 완료 시 루틴을 담을 부분
+  "summary" : {
+    "total_routines": "int",
+    "total_exercises": "int"
+  },
+  "error_message": "string",  // 에러 메시지
+  "completed_at": "string",     // 플랜 생성 시간
 }
 ```
 | Status | Description |
@@ -193,20 +196,13 @@ API 서버 및 Redis, Celery Worker, LLM 서비스 등 주요 의존 서비스�
 **Request Headers**: None (Public endpoint)
 ```json
 {
-  "status": "healthy | degraded | unhealthy",
-  "version": "string",
-  "timestamp": "string (ISO 8601)",
-  "services": {
-    "redis_queue": "string",
-    "redis_pubsub": "string",
-    "celery_workers": {
-      "active": "integer",
-      "status": "string"
-    },
-    "llm_service": "string"
-  },
-  "uptime": "integer",
-  "message": "string"
+  "status": "healthy | degraded | unhealthy", // 전체 시스템의 헬스 상태 요약
+  "version": "string",              // 현재 실행 중인 API 서버 애플리케이션 버전
+  "timestamp": "string (ISO 8601)", // 헬스 체크 응답 생성 시각 (ISO 8601 포맷) - 응답 시점 확인용
+  "services": { // // 의존 서비스별 상태 정보
+    "vector_db": "string",  // vectorDB 연결 여부
+    "llm_service": "string" // LLM 추론 서비스 상태
+  }
 }
 ```
 #### Response
@@ -284,8 +280,12 @@ AI 서버가 루틴 생성 작업의 진행 상태와 최종 결과를 Server-Se
 
 
 ## 공통 사항
+### 설문조사 구조 (미정)
+```json
+{}
+```
 
-### 플래닝 결과 (예시, 확정 아님)
+### 플래닝 결과 (예시, 확정 아님) - *routines
 ```json
 {
   "task_id": "string (UUID)",
@@ -296,14 +296,13 @@ AI 서버가 루틴 생성 작업의 진행 상태와 최종 결과를 Server-Se
 
   "routines": [
     {
-      "routine_id": "routine_001",
-      "routine_number": 1,
+      "routine_id": 1,
 
       // 왜 이 루틴이 이렇게 구성되었는지 (LLM 설명 / 설문 기반)
       "reason": "아침 워밍업 루틴으로 목 건강을 최우선으로 고려하여 허리와 어깨를 보조적으로 구성",
 
       // 사용자 설문 기반 카테고리 가중치
-      "category_weights": {
+      "category_distribution": {
         "neck": 0.5,
         "waist": 0.3,
         "shoulder": 0.2
@@ -313,34 +312,47 @@ AI 서버가 루틴 생성 작업의 진행 상태와 최종 결과를 Server-Se
         {
           "exercise_id": "ex_001",
           "name": "목 좌우 스트레칭",
+          "description": "고개를 천천히 좌우로 기울여 목 옆 근육을 이완",
           "category": "neck",
+          "difficulty": 1,
 
           // 운동 유형에 따라 포즈 정확도 계산 방식이 달라짐
           // hold: 유지형 (시간 기반)
           // reps: 반복형 (횟수 기반)
-          "exercise_type": "hold",
-
-          // 운동 메타 정보
+          "type": "hold",
           "duration": 30,        // seconds (hold일 경우)
           "target_reps": null,   // reps일 경우만 사용
-          "difficulty": 1,
-
-          "description": "고개를 천천히 좌우로 기울여 목 옆 근육을 이완",
 
           // 🔑 포즈 정확도 계산을 위한 최소 단위 정의
           // 실제 keypoint 좌표는 실시간 분석에서 사용 (여기선 기준만 전달)
           "pose_evaluation": {
-            "method": "angle_based",          // angle_based | distance_based | dtw
+            "method": "angle",          // angle | dtw
             "keypoints": ["nose", "left_ear", "right_ear", "neck"],
-            "target_angles": {
-              "neck_lateral_flexion": {
-                "min": 20,
-                "max": 40
+            "criteria": {
+              "neck_tilt": {
+                "min_angle": 20,
+                "max_angle": 40,
+                "tolerance": 5
               }
-            },
-            "scoring": {
-              "type": "continuous",           // continuous | threshold
-              "max_score": 100
+            }
+          }
+        },
+        {
+          "exercise_id": "ex_shoulder_002",
+          "name": "어깨 으쓱 운동",
+          "description": "어깨를 귀 쪽으로 끌어올렸다 내림",
+          "category": "shoulder",
+          "difficulty": 1,
+
+          "type": "reps",
+          "duration": null,
+          "target_reps": 10,
+
+          "pose_eval": {
+            "method": "dtw",             // 반복 동작은 DTW로 시계열 비교
+            "keypoints": ["left_shoulder", "right_shoulder", "left_elbow", "right_elbow"],
+            "criteria": {
+              "sequence_similarity": 0.8  // DTW 유사도 임계값
             }
           }
         }
@@ -348,10 +360,7 @@ AI 서버가 루틴 생성 작업의 진행 상태와 최종 결과를 Server-Se
 
       "total_duration": 175
     }
-  ],
-
-  "created_at": "2024-01-04T12:00:00Z",
-  "updated_at": "2024-01-04T12:00:25Z"
+  ]
 }
 ```
 
