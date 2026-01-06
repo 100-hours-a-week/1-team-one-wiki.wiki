@@ -51,7 +51,7 @@ CLI 친화성 | 높음 | 높음 | 중간 (Portal 중심) | 중간 | 공식 문�
 <br/>
 
 ## 4. GCP 기반 단일 인스턴스 구성
-- Compute Engine: e2-medium (vCPU 2개, 메모리 4GiB)
+### 4-1. Compute Engine: e2-medium (vCPU 2개, 메모리 4GiB)
 
 서비스 구성요소 | 기술 스택 | 유휴 상태 | 부하 상태 | 제한 설정 | 비고
 -- | -- | -- | -- | -- | --
@@ -67,6 +67,17 @@ System/Etc | Ubuntu + Nginx | 300MB ~ 400MB | 400MB ~ 500MB | - | OS 커널, SSH
   - Java의 빌드는 메모리를 많이 사용하므로 로컬에서 진행해야 함
 - 구성 요소: Next.js(SSR) + Spring Boot + FastAPI + DB(미정)
 - 네트워크: VPC 단일 퍼블릭 서브넷, Nginx 리버스 프록시
+
+### 4-2. Seoul(asia-northeast3) 기준 일주일 예상 견적서
+항목 | 사양 및 기준 | 시간당 단가 (추정) | 1주일(168시간) 비용
+-- | -- | -- | --
+Compute Engine | e2-medium (2 vCPU, 4GB RAM) | $0.046 / hour | **$7.73**
+Boot Disk | SSD (Balanced PD) 30GB(OS + 스왑메모리 + DB용) | 월 $3.60 수준(주당 약 $0.84) | **$0.84**
+Public IP | 외부 고정/임시 IP(2024년부터 유료화됨) | $0.005 / hour | **$0.84**
+Network | 트래픽 전송료 (Egress)(MVP라 트래픽 적음 가정) | $0.12 / GB | **$0.10**
+합계 |   |   | **약 $9.51**
+
+- 단일 인스턴스 기준으로 일주일에 약 $10의 비용이 청구될 것으로 예상됨
 
 <br/>
 
