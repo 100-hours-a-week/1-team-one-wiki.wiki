@@ -145,10 +145,10 @@
 
 
 ### 작업 취소 API
-진행 중인 루틴 생성 작업에 대해 취소를 요청하는 API로, 작업 상태를 취소 상태로 전환하고 실시간 스트림(WebSocket/SSE)으로 연결된 클라이언트에게 취소 이벤트를 Push한다. 단, 이미 실행 중인 AI 처리는 즉시 중단되지 않을 수 있다.
+진행 중인 루틴 생성 작업에 대해 취소를 요청하는 API. 단, 이미 실행 중인 AI 처리는 즉시 중단되지 않을 수 있다.
 
 **Endpoint**  
-`DELETE /api/routines/cancel/{task_id}`
+`DELETE /api/routines/{task_id}`
 
 #### Request
 ```json
@@ -186,7 +186,7 @@
 
 
 ### 헬스 체크 API
-API 서버 및 Redis, Celery Worker, LLM 서비스 등 주요 의존 서비스의 상태를 확인하기 위한 공개 API로, 로드 밸런서의 헬스 체크 및 모니터링 시스템에서 서버 가용성을 판단하는 용도로 사용된다.
+API 서버, LLM 서비스 등 주요 의존 서비스의 상태를 확인하기 위한 공개 API
 
 **Endpoint**  
 `GET /api/health`
