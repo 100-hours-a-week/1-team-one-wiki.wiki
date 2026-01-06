@@ -7,6 +7,24 @@
 | 1.0.1 | 2024-01-05 | 수정할 부분 ✍️ 처리 (수정 필요) |
 
 
+---
+
+
+
+
+* [API 엔드포인트 목록](#api-엔드포인트-목록)
+  * [1. 루틴 생성 요청 API](#루틴-생성-요청-api)
+  * [2. 작업 상태 조회 API](#작업-상태-조회-api)
+  * [3. 작업 취소 API](#작업-취소-api)
+  * [4. 실시간 상태 Push (SSE) API](#임시-실시간-상태-push-sse-api)
+* [공통 사항](#공통-사항)
+
+
+
+
+---
+
+
 
 ## API 엔드포인트 목록
 | No.|             Endpoint             |  Method  | Description |
@@ -14,8 +32,8 @@
 | 1  | `/api/routines/generate`         |  `POST`  | 루틴 생성 요청 |
 | 2  | `/api/routines/status/{task_id}` |  `GET`   | 작업 상태 조회 (폴백용) |
 | 3  | `/api/routines/cancel/{task_id}` | `DELETE` | 작업 취소 |
-| 4  | `/api/routines/{task_id}`        |  `SSE`   | 실시간 push 알림 (Event Stream) |
-| 5  | `/api/health`                    |   `GET`  | 헬스 체크 |
+| 4  | `/api/health`                    |   `GET`  | 헬스 체크 |
+| *  | `/api/routines/{task_id}`        |  `SSE`   | 실시간 push 알림 (Event Stream) |
 
 
 
@@ -265,7 +283,7 @@ AI 서버가 루틴 생성 작업의 진행 상태와 최종 결과를 Server-Se
 
 
 
-## 공통 사항 (초기 설계용 최소 버전)
+## 공통 사항
 
 ### 플래닝 결과 (예시, 확정 아님)
 ```json
