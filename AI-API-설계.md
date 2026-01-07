@@ -21,7 +21,6 @@
   * [1. 루틴 생성 요청 API](#루틴-생성-요청-api)
   * [2. 작업 상태 조회 API](#작업-상태-조회-api)
   * [3. 작업 취소 API](#작업-취소-api)
-  * [4. 실시간 상태 Push (SSE) API](#임시-실시간-상태-push-sse-api)
 * [공통 사항](#공통-사항)
 
 
@@ -151,45 +150,43 @@
 | Header | `Authorization` | `✍️` | ✅ | 인증 토큰 |
 
 
-#### Response
+#### Response (RDB type 반영)
 
 ```json
 {
-  "task_id": "string",                 // 비동기 작업을 식별하는 고유 ID (UUID)
-
-  "status": "string",                  // 작업 상태 (IN_PROGRESS | COMPLETED | FAILED)
-  "progress": "number",                // 작업 진행률 (0 ~ 100)
-  "current_step": "string",             // 현재 수행 중이거나 마지막으로 수행된 단계 설명
+  "task_id": "CHAR(36)",
+  "status": "VARCHAR(20)",
+  "progress": "TINYINT",
+  "current_step": "VARCHAR(100)",
 
   "summary": {
-    "total_routines": "number",         // 생성된 루틴 개수
-    "total_exercises": "number"         // 전체 운동 개수
-  },                                    // COMPLETED 상태에서만 존재, 그 외에는 null
+    "total_routines": "INT",
+    "total_exercises": "INT"
+  },
 
-  "error_message": "string | null",     // FAILED 상태에서 오류 설명, 정상 시 null
-  "completed_at": "string | null",      // 작업 종료 시각 (ISO 8601), 미완료 시 null
+  "error_message": "VARCHAR(500)",
+  "completed_at": "TIMESTAMP",
 
   "routines": [
     {
-      "routine_id": "number",            // 루틴 식별자
-      "reason": "string",                // 해당 루틴이 구성된 이유 (LLM 설명 / 설문 기반)
+      "routine_id": "INT",
+      "reason": "VARCHAR(300)",
 
-      "exercises": [                     // 이 루틴의 운동 목록 배열
+      "exercises": [
         {
-          "exercise_id": "string",        // 운동 식별자
-          "type": "string",               // 운동 타입 (DURATION | REPS)
-
-          "limit_time": "number",         // 해당 운동의 최대 허용 시간 (초) -- LLM 생성
-          "duration_time": "number | null",// DURATION 타입에서 실제 유지 시간 (초), REPS 타입일 경우 null -- LLM 생성
-          "target_reps": "number | null"  // REPS 타입에서 목표 반복 횟수, DURATION 타입일 경우 null -- LLM 생성
+          "exercise_id": "VARCHAR(50)",
+          "type": "VARCHAR(10)",
+          "limit_time": "SMALLINT",
+          "duration_time": "SMALLINT",
+          "target_reps": "SMALLINT"
         }
       ]
     }
-  ]                                      // COMPLETED 상태에서만 배열로 존재, 그 외에는 null
+  ]
 }
 ```
 
-| 필드 | 타입 | 설명 |
+| 필드 | 타입 (RDB) | 설명 |
 |----------|----------|------|
 | `task_id` | CHAR(36) | 비동기 작업 고유 ID (UUID, 하이픈 포함 고정 길이) |
 | `status` | VARCHAR(20) | 작업 상태 (`IN_PROGRESS`, `COMPLETED`, `FAILED`) |
