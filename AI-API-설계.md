@@ -7,8 +7,9 @@
 |---------|------|---------|
 | 1.0.0 | 2024-01-04 | 초기 API 설계 |
 | 1.0.1 | 2024-01-05 | 수정할 부분 "✍️" 처리 |
-| 1.0.2 | 2024-01-06 | 데이터 스키마 수정: hold/rep 반영 |
+| 1.0.2 | 2024-01-06 | 데이터 스키마 수정: DURATION/rep 반영 |
 | 1.0.3 | 2024-01-07 | 데이터 스키마 수정:<br>점수 계산 로직 분리 - 키포인트 반환 |
+| 1.0.4 | 2024-01-07 | 데이터 스키마 수정:<br>ERD 기준으로 key, 내용 정리 |
 
 
 ---
@@ -152,119 +153,59 @@
 
 #### Response
 
-<details>
-<summary><strong>운동 플랜 반환 스키마</strong></summary>
-
-**전체 Body**:
 ```json
 {
-  "task_id": "string",            // 루틴 생성 작업의 고유 식별자 (UUID)
-  "status": "string",             // 작업 상태 (예: pending, processing, completed, failed)
-  "progress": "number",           // 작업 진행도 (%)
-  "current_step": "string",       // 현재 진행 중인 단계명
+  "task_id": "string",                 // 비동기 작업을 식별하는 고유 ID (UUID)
+
+  "status": "string",                  // 작업 상태 (IN_PROGRESS | COMPLETED | FAILED)
+  "progress": "number",                // 작업 진행률 (0 ~ 100)
+  "current_step": "string",             // 현재 수행 중이거나 마지막으로 수행된 단계 설명
 
   "summary": {
-    "total_routines": "number",   // 생성된 전체 루틴 수
-    "total_exercises": "number"   // 생성된 전체 운동 수
-  },
+    "total_routines": "number",         // 생성된 루틴 개수
+    "total_exercises": "number"         // 전체 운동 개수
+  },                                    // COMPLETED 상태에서만 존재, 그 외에는 null
 
-  "error_message": "string",      // 작업 실패 시 에러 메시지 (정상 시 빈 문자열 또는 null)
-  "completed_at": "string",       // 플랜 생성 완료 시간 (ISO 8601 문자열)
+  "error_message": "string | null",     // FAILED 상태에서 오류 설명, 정상 시 null
+  "completed_at": "string | null",      // 작업 종료 시각 (ISO 8601), 미완료 시 null
 
   "routines": [
     {
-      "routine_id": "number",     // 루틴 고유 식별자
-      "total_duration": "number", // 루틴 전체 소요 시간 (초)
+      "routine_id": "number",            // 루틴 식별자
+      "reason": "string",                // 해당 루틴이 구성된 이유 (LLM 설명 / 설문 기반)
 
-      "reason": "string",         // 해당 루틴이 이렇게 구성된 이유에 대한 설명
-      "category_distribution": {  // 사용자 설문 기반 카테고리 가중치
-        "neck": "number",
-        "shoulder": "number"
-      },
+      "exercises": [                     // 이 루틴의 운동 목록 배열
+        {
+          "exercise_id": "string",        // 운동 식별자
+          "type": "string",               // 운동 타입 (DURATION | REPS)
 
-      "exercises": []             // 루틴에 포함된 운동 목록 (exercise 객체 배열)
+          "limit_time": "number",         // 해당 운동의 최대 허용 시간 (초) -- LLM 생성
+          "duration_time": "number | null",// DURATION 타입에서 실제 유지 시간 (초), REPS 타입일 경우 null -- LLM 생성
+          "target_reps": "number | null"  // REPS 타입에서 목표 반복 횟수, DURATION 타입일 경우 null -- LLM 생성
+        }
+      ]
     }
-  ]
+  ]                                      // COMPLETED 상태에서만 배열로 존재, 그 외에는 null
 }
 ```
 
-***exercise**:
-```json
-{
-  "exercise_id": "string",        // 운동 고유 식별자
-  "name": "string",               // 운동 이름
-  "description": "string",        // 운동 설명
-  "category": "string",           // 운동 카테고리 (예: neck, shoulder)
-  "type": "string",               // 운동 타입 ("hold" | "rep")
-  "duration": "number",           // 운동 지속 시간 또는 1회 수행 시간 (초)
-  "target_reps": "number | null", // 목표 반복 횟수 (hold 타입의 경우 null)
-  "reference_pose": {}            // 기준 자세 또는 기준 동작 정보
-}
-
-```
-
-**reference_pose - hold 타입**
-```json
-{
-  "target_keypoints": "array",    // 기준이 되는 주요 관절 목록
-  "keyframes": [
-    {
-      "phase": "string",          // 단계 이름 (예: start, hold)
-      "description": "string",    // 해당 단계에 대한 설명
-      "keypoints": "array"        // 단계별 관절 좌표 정보
-    }
-  ]
-}
-```
-| Key | Type | Description |
-|---|---|---|
-| exercise_id | string | 운동 고유 식별자 |
-| name | string | 운동 이름 |
-| description | string | 운동 설명 |
-| category | string | 운동 카테고리 (예: neck, shoulder) |
-| type | string | 운동 타입 (고정: "hold") |
-| duration | number | 유지 시간 (초 단위) |
-| target_reps | number \| null | 반복 목표 횟수 (hold의 경우 null 허용) |
-| reference_pose | object | 기준 자세 정보 |
-| reference_pose.target_keypoints | array | 주요 기준 관절 목록 |
-| reference_pose.keyframes | array | 자세 단계 정보 |
-| reference_pose.keyframes[].phase | string | 단계 이름 (예: start, hold) |
-| reference_pose.keyframes[].description | string | 해당 단계 설명 |
-| reference_pose.keyframes[].keypoints | array | 단계별 관절 좌표 정보 |
-
-
-***reference_pose - rep 타입**:
-```json
-{
-  "keyframes": [
-    {
-      "phase": "string",          // 동작 단계 (예: down, up)
-      "timestamp_ratio": "number",// 전체 동작 대비 시간 비율 (0 ~ 1)
-      "keypoints": "array"        // 해당 프레임의 관절 좌표
-    }
-  ],
-  "total_duration": "number",     // 전체 기준 동작 시간 (초)
-  "fps_hint": "number"            // 기준 FPS (보간·DTW 계산 참고용)
-}
-```
-| Key | Type | Description |
-|---|---|---|
-| exercise_id | string | 운동 고유 식별자 |
-| name | string | 운동 이름 |
-| description | string | 운동 설명 |
-| category | string | 운동 카테고리 |
-| type | string | 운동 타입 (고정: "rep") |
-| duration | number | 1회 수행 예상 시간 (초) |
-| target_reps | number | 목표 반복 횟수 |
-| reference_sequence | object | 기준 동작 시퀀스 |
-| reference_sequence.keyframes | array | 동작 프레임 시퀀스 |
-| reference_sequence.keyframes[].phase | string | 동작 단계 (예: down, up) |
-| reference_sequence.keyframes[].timestamp_ratio | number | 전체 동작 대비 시간 비율 (0~1) |
-| reference_sequence.keyframes[].keypoints | array | 해당 프레임의 관절 좌표 |
-| reference_sequence.total_duration | number | 전체 기준 동작 시간 (초) |
-| reference_sequence.fps_hint | number | 기준 FPS (보간·DTW 참고용) |
-
-</details>
+| 필드 | 타입 | 설명 |
+|----------|----------|------|
+| `task_id` | CHAR(36) | 비동기 작업 고유 ID (UUID, 하이픈 포함 고정 길이) |
+| `status` | VARCHAR(20) | 작업 상태 (`IN_PROGRESS`, `COMPLETED`, `FAILED`) |
+| `progress` | TINYINT | 작업 진행률 (0 ~ 100) |
+| `current_step` | VARCHAR(100) | 현재 또는 마지막 수행 단계 설명 |
+| `summary.total_routines` | INT | 생성된 루틴 개수 (완료 시에만 유효) |
+| `summary.total_exercises` | INT | 전체 운동 개수 (완료 시에만 유효) |
+| `error_message` | VARCHAR(500) | 오류 메시지 (FAILED 시에만 사용) |
+| `completed_at` | TIMESTAMP | 작업 종료 시각 (UTC, ISO 8601 기반) |
+| `routines.routine_id` | INT | 루틴 식별자 |
+| `routines.reason` | VARCHAR(300) | 루틴 구성 이유 (자연어 설명) |
+| `routines.exercises.exercise_id` | VARCHAR(50) | 운동 식별자 |
+| `routines.exercises.type` | VARCHAR(10) | 운동 타입 (`DURATION`, `REPS`) |
+| `routines.exercises.limit_time` | SMALLINT | 최대 허용 시간 (초) |
+| `routines.exercises.duration_time` | SMALLINT | 유지 시간 (초, DURATION 타입) |
+| `routines.exercises.target_reps` | SMALLINT | 목표 반복 횟수 (REPS 타입) |
 
 
 | Status | Description |
@@ -322,96 +263,22 @@
   "routines": [
     {
       "routine_id": 1,
-      "total_duration": 175,
-
-      "reason": "아침 워밍업 루틴으로 목 건강을 최우선으로 고려하여 허리와 어깨를 보조적으로 구성", // 왜 이 루틴이 이렇게 구성되었는지 (LLM 설명 / 설문 기반)
-
-      // 사용자 설문 기반 카테고리 가중치
-      "category_distribution": {
-        "neck": 0.5,
-        "shoulder": 0.5
-      },
+      "reason": "아침 워밍업 루틴으로 목 건강을 최우선으로 고려하여 허리와 어깨를 보조적으로 구성",
 
       "exercises": [
         {
           "exercise_id": "ex_neck_001",
-          "name": "목 좌우 스트레칭",
-          "description": "고개를 천천히 좌우로 기울여 목 옆 근육을 이완시킨다",
-          "category": "neck",
-
-          "type": "hold",
-          "duration": 30,
-          "target_reps": null,   // reps일 경우만 사용
-          
-          "reference_pose": {
-            "target_keypoints": [0, 7, 8, 11, 12],
-            "keyframes": [
-              {
-                "phase": "start",
-                "description": "준비 자세",
-                "keypoints": [
-                  [0.500, 0.300, -0.100],
-                  [0.450, 0.280, -0.080],
-                  [0.550, 0.280, -0.080],
-                  [0.400, 0.450, -0.050],
-                  [0.600, 0.450, -0.050]
-                ]
-              },
-              {
-                "phase": "hold",
-                "description": "목 기울인 자세 (유지)",
-                "keypoints": [
-                  [0.500, 0.300, -0.100],
-                  [0.420, 0.250, -0.080],
-                  [0.550, 0.280, -0.080],
-                  [0.400, 0.450, -0.050],
-                  [0.600, 0.450, -0.050]
-                ]
-              }
-            ]
-          }
+          "type": "DURATION",
+          "limit_time": 30,
+          "duration_time": 10,
+          "target_reps": null
         },
         {
           "exercise_id": "ex_shoulder_002",
-          "name": "어깨 으쓱 운동",
-          "description": "어깨를 귀 쪽으로 끌어올렸다 내린다",
-          "category": "shoulder",
-
-          "type": "reps",
-          "duration": null, // hold 일 경우에만 사용
-          "target_reps": 10,
-          
-          "reference_sequence": {
-            "keyframes": [
-              {
-                "phase": "start",
-                "timestamp_ratio": 0.0,
-                "keypoints": [[0.400, 0.450, -0.050], [0.600, 0.450, -0.050], ...]
-              },
-              {
-                "phase": "quarter",
-                "timestamp_ratio": 0.25,
-                "keypoints": [[0.400, 0.400, -0.050], [0.600, 0.400, -0.050], ...]
-              },
-              {
-                "phase": "peak",
-                "timestamp_ratio": 0.5,
-                "keypoints": [[0.400, 0.350, -0.050], [0.600, 0.350, -0.050], ...]
-              },
-              {
-                "phase": "three_quarter",
-                "timestamp_ratio": 0.75,
-                "keypoints": [[0.400, 0.400, -0.050], [0.600, 0.400, -0.050], ...]
-              },
-              {
-                "phase": "end",
-                "timestamp_ratio": 1.0,
-                "keypoints": [[0.400, 0.450, -0.050], [0.600, 0.450, -0.050], ...]
-              }
-            ],
-            "total_duration": 2.0, // 시간 정규화(Time Normalization)용
-            "fps_hint": 30         // 프론트엔드 성능 최적화 힌트 & 카운팅 안정성 판단
-          }
+          "type": "REPS",
+          "limit_time": 30,
+          "duration_time": null,
+          "target_reps": 10
         }
       ]
     }
@@ -548,12 +415,15 @@ API 서버, LLM 서비스 등 주요 의존 서비스의 상태를 확인하기 
   "version": "string",              // 현재 실행 중인 API 서버 애플리케이션 버전
   "timestamp": "string (ISO 8601)", // 헬스 체크 응답 생성 시각 (ISO 8601 포맷) - 응답 시점 확인용
   "services": {                     // 의존 서비스별 상태 정보
-    "vector_db": "string",          // vectorDB 연결 여부
-    "llm_service": "string"         // LLM 추론 서비스 상태
+    "vector_db": "healthy | degraded | unhealthy | timeout", // vectorDB 연결 여부
+    "llm_service": "healthy | degraded | unhealthy | timeout" // LLM 추론 서비스 상태
   }
 }
 ```
 #### Response
+```json
+// 200 OK 시 응답 본문 없음
+```
 | Status                    | Description             |
 | ------------------------- | ----------------------- |
 | `200 OK`                  | 모든 서비스가 정상적으로 동작 중      |
