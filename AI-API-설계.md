@@ -501,3 +501,28 @@ API 서버, LLM 서비스 등 주요 의존 서비스의 상태를 확인하기 
 * Error Response 상세 메타데이터: timestamp, path, request_id는 초기 단계에서는 생략
 * Error 재시도 시간 정책: Retry 가능 여부만 고려, 구체적인 시간은 운영 데이터 기반으로 결정
 * CORS Policy 상세 설정: 개발/운영 환경 확정 후 구체화
+
+
+--- 
+
+### 전달 사항
+BE에 추가로 저장해야 하는 운동 데이터
+```
+"category": "varchar(50)", // 💡 neck | shoulder | wrist | lower_back
+"difficulty": "tinyint", // 💡 1 | 2 | 3
+"tags": "varchar(500)", // 💡 "거북목,손목터널증후군,목통증" (comma-separated)
+```
+
+BE에 저장해야 하는 운동 점수 계산용 데이터
+```md
+| Key | Example | Description | REPS | DURATION |
+|-----|------|-------------|------|----------|
+| exercise_id | ? | 운동 식별자 | :white_check_mark: | :white_check_mark: |
+| target_keypoints | [0, 7, 8, 11, 12] | 기준이 되는 주요 관절 목록 | :white_check_mark: | :white_check_mark: |
+| total_duration   | 2.0 | 전체 기준 동작 시간 (초) | :white_check_mark: | :x: |
+| fps_hint         | 30 | 기준 FPS (보간·DTW 참고용) | :white_check_mark: | :x: |
+| keyframes        | - | 점수 기준 정보 | :white_check_mark: 자세 단계 정보 | :white_check_mark: 동작 프레임 시퀀스 |
+| keyframes[].phase | "peak" | 동작 단계 이름 | :white_check_mark: down \| up | :white_check_mark: start \| quarter \| peak \| three_quarter \| end |
+| keyframes[].timestamp_ratio | 0.25 | 전체 동작 대비 시간 비율 (0~1) | :white_check_mark: | :x: |
+| keyframes[].keypoints | [[0.400, 0.400, -0.050], [0.600, 0.400, -0.050], ...] | 해당 프레임의 관절 좌표 | :white_check_mark: | :white_check_mark: |
+```
