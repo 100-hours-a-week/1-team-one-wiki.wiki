@@ -1,12 +1,10 @@
 #  AI Wiki
 ### 0. 기술 스택
-* Python
-* Pytorch
+* Python (+Pytorch)
 * FastAPI
 * HuggingFace
-* YOLO-pose
-* MediaPipe
-* TF.js
+* Computer Vision: YOLO-pose, MediaPipe
+* Exportation: TF.js, ONNX
 
 
 ### 1. [[API 설계 | AI-API-설계]]
