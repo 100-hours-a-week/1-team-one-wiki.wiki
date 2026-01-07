@@ -1,7 +1,7 @@
 # CI 도입 배경
 ## 1. CI 필요성 및 도입 배경
 ### 1.1 현재 프로젝트 개요
-본 프로젝트는 프론트엔드(Next.js), 백엔드(Spring Boot), AI 서버(FastAPI)로 구성되어 있으며, MVP 단계에서 BigBang 수작업 배포 방식을 채택하여 빠른 기능 검증과 MVP 서비스 출시에 집중해왔다.
+본 프로젝트는 프론트엔드(Next.js), 백엔드(Spring Boot), AI 서버(FastAPI)로 구성되어 있으며, MVP 단계에서 BigBang 수작업 배포 방식을 채택하여 빠른 기능 검증과 MVP 서비스 출시에 집중해왔습니다.
 
 ### 1.2 기존 방식의 한계
 - 코드 품질 관리: 린트, 단위 테스트 등이 일관되게 수행되지 않아 코드 병합 이후에야 오류 발견
@@ -29,7 +29,7 @@
 ### 선정 이유
 - 이미 GitHub 기반 저장소 사용 중 이므로 별도 플랫폼 연동 없이 CI를 바로 구성 가능
 - YAML 기반 설정 방식 으로 러닝커브가 낮고, 설정이 직관적이며 빠르게 테스트 가능
-- Node.js(Next.js), Java(Spring Boot), Python(FastAPI) 등 다양한 런타임 환경을 공식적으로 지원 하며, 커뮤니티 제공 액션(마켓 플레이스)도 풍부함
+- Node.js(Next.js), Java(Spring Boot), Python(FastAPI) 등 다양한 런타임 환경을 공식적으로 지원 하며, 커뮤니티 제공 액션(마켓 플레이스)도 풍부
 - 워크플로우를 브랜치 및 Pull Request 이벤트 기반으로 세밀하게 트리거 가능
 - GitHub 내부에서 테스트 결과 확인, PR 승인 차단 등 다양한 개발 흐름과 연계 가능
 - Jenkins와 달리 서버 유지보수, 보안 패치등의 운영 부담 없음
@@ -83,3 +83,53 @@ PR/브랜치 연동 | 네이티브 지원 (Status Check) | Merge Request 연동 
 <br/>
 
 # CI 파이프라인 설계
+## 1. 브랜치 전략 및 CI 트리거
+### 1.1 브랜치 전략 개요
+본 프로젝트는 간소화된 Git Flow 전략을 채택하여, 소규모 팀 구조에 최적화된 브랜치 관리 체계를 구축합니다.   
+기존 Git Flow를 참고하되 Release 브랜치를 생략하여 복잡도를 낮추고, PR 기반 워크플로우를 통해 안전한 코드 통합을 지향합니다.
+
+### 1.2 브랜치 전략 선택 배경
+- **개발팀 구조**: 백엔드 1명, 프론트엔드 1명, AI 서버 1명으로 구성된 멀티 레포지토리 환경
+- **개발 특성**: 각 개발자가 독립적인 저장소에서 작업하는 1인 체제
+- **환경 구성**: Dev 브랜치에서 자체적으로 기능 통합 및 QA 수행 가능
+- **Release 브랜치 생략 이유**:
+    - Dev 브랜치에서 충분한 검증 가능
+    - 소규모 팀에서 별도 Release 브랜치는 관리 오버헤드 증가
+    - Dev 테스트 완료 후 Main으로 직접 병합하는 것이 효율적
+
+### 1.3 브랜치 구조 및 역할
+| 브랜치 이름 | 용도 | 병합 대상 | 브랜치 생성 기준 | CI 트리거 |
+|------------|------|----------|----------------|----------|
+| **`main`** | 운영 배포 기준 브랜치<br/>(Production 환경) | - | - | `pull_request`<br/>(dev → main) |
+| **`dev`** | 개발 통합 및 QA 브랜치<br/>(개발/테스트 환경) | `main` | `main` | `pull_request`<br/>(feature → dev) |
+| **`feature/*`** | 기능 개발 브랜치<br/>예: `feature/user-auth` | `dev` | `dev` | `pull_request`<br/>(opened, synchronize) |
+| **`hotfix/*`** | 운영 긴급 버그 수정 브랜치<br/>예: `hotfix/login-bug` | `main` + `dev` | `main` | `pull_request`<br/>(hotfix → main) |
+
+### 1.4 PR 기반 워크플로우 채택 이유 
+본 프로젝트는 `push` 이벤트 대신 `pull_request` 이벤트만 사용하여 CI/CD를 트리거한다.
+
+**선택 근거:**
+- **안전성 강화**: Branch Protection Rules를 통해 직접 push 차단
+- **명확한 배포 시점**: PR Merge = 배포 승인으로 명확한 의사결정 지점 확보
+- **추적 용이성**: 모든 변경사항이 PR 번호로 추적 가능
+- **조건부 실행 가능**: `types`와 `if` 조건문으로 CI/CD 세밀하게 제어
+```yaml
+# Push 대신 Pull Request 사용
+on:
+  pull_request:
+    types: [opened, synchronize, closed]
+    branches: [dev, main]
+
+jobs:
+  ci:
+    if: |
+      github.event.action == 'opened' || 
+      github.event.action == 'synchronize'
+  
+  cd:
+    if: github.event.pull_request.merged == true
+```
+
+<br/>
+
+## 2. CI 파이프라인 다이어그램
