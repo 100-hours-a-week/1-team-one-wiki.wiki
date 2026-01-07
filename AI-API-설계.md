@@ -514,7 +514,7 @@ BE에 추가로 저장해야 하는 운동 데이터
 ```
 
 BE에 저장해야 하는 운동 점수 계산용 데이터
-```md
+
 | Key | Example | Description | REPS | DURATION |
 |-----|------|-------------|------|----------|
 | exercise_id | ? | 운동 식별자 | :white_check_mark: | :white_check_mark: |
@@ -525,4 +525,3 @@ BE에 저장해야 하는 운동 점수 계산용 데이터
 | keyframes[].phase | "peak" | 동작 단계 이름 | :white_check_mark: down \| up | :white_check_mark: start \| quarter \| peak \| three_quarter \| end |
 | keyframes[].timestamp_ratio | 0.25 | 전체 동작 대비 시간 비율 (0~1) | :white_check_mark: | :x: |
 | keyframes[].keypoints | [[0.400, 0.400, -0.050], [0.600, 0.400, -0.050], ...] | 해당 프레임의 관절 좌표 | :white_check_mark: | :white_check_mark: |
-```
