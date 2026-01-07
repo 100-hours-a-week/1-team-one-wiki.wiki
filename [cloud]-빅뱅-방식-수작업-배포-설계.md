@@ -56,9 +56,9 @@ CLI 친화성 | 높음 | 높음 | 중간 (Portal 중심) | 중간 | 공식 문�
 서비스 구성요소 | 기술 스택 | 유휴 상태 | 부하 상태 | 제한 설정 | 비고
 -- | -- | -- | -- | -- | --
 Backend | Spring Boot | 350MB ~ 500MB | 800MB ~ 1GB+ | 1024MB (-Xmx1024m) | JVM 메모리 제한 설정 필요.
-Frontend | Next.js (SSR) | 150MB ~ 250MB | 300MB ~ 600MB | 512MB | 트래픽 증가 시 Node.js 힙 메모리 증가.
+Frontend | Next.js (SSG/ISR) | 150MB ~ 250MB | 300MB ~ 600MB | 512MB | 트래픽 증가 시 Node.js 힙 메모리 증가.
 AI Server | FastAPI (Python) | 40MB ~ 60MB | 80MB ~ 150MB | 200MB | LLM 모델에 GPU가 필요하니 별도의 인스턴스 필요.
-Database | MySQL (Docker) | 300MB ~ 400MB | 500MB ~ 800MB | 1GB (my.cnf 설정) | OS 캐시를 제외한 순수 프로세스 메모리.
+Database | MySQL | 300MB ~ 400MB | 500MB ~ 800MB | 1GB (my.cnf 설정) | OS 캐시를 제외한 순수 프로세스 메모리.
 System/Etc | Ubuntu + Nginx | 300MB ~ 400MB | 400MB ~ 500MB | - | OS 커널, SSH, 로깅, Nginx 등 기본 점유.
 총합 (Total) | - | ~1.5GB | ~2GB ~ 3GB+ | 4GB (e2-medium) | 부하가 늘어날 시 4GB 한계에 도달함.
 - Spring + Next.js + DB + AI 서버가 동시에 실행 가능한 최소한의 사양
@@ -88,7 +88,7 @@ Network | 트래픽 전송료 (Egress)(MVP라 트래픽 적음 가정) | $0.12 /
 현재 단일 인스턴스(e2-medium, 2 vCPU) 환경에서 4개의 주요 서비스(Next.js, Spring Boot, FastAPI, MySQL)를 동시에 구동할 경우, CPU 연산 능력이 가장 치명적인 병목 구간이 될 것으로 분석됨
 - 부하 발생 메커니즘
   - 사용자가 회원가입/로그인 후 메인 페이지에 접속하는 1번의 행동을 할 때, 내부적으로 발생하는 트래픽은 다음과 같다.
-  - 랜딩/페이지 요청: Next.js의 SSR(Server Side Rendering) 수행
+  - 랜딩/페이지 요청: Next.js의 SSG/ISR(Incremental Static Regeneration) 수행
   - API 데이터 요청: Spring Boot를 통한 비즈니스 로직 및 DB 조회 (화면당 평균 2~3회)
   - 정적 리소스: Nginx를 통한 CSS, JS, 폰트 서빙 (하지만, 이는 영향을 주는 요청이 아니므로 제외)
 
@@ -281,7 +281,7 @@ echo "전체 배포 완료"
 <br/>
 
 ## 📝 개별 서비스 배포 명령어 및 배포 스크립트
-### Frontend (Next.js + SSR)
+### Frontend (Next.js + SSG/ISR)
 ```bash
 # 1. GCE 접속
 ssh -i ~/.ssh/gcp-key user@<ip>
