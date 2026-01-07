@@ -54,12 +54,12 @@ CLI 친화성 | 높음 | 높음 | 중간 (Portal 중심) | 중간 | 공식 문�
 
 서비스 구성요소 | 기술 스택 | 유휴 상태 | 부하 상태 | 비고
 -- | -- | -- | -- | --
-Backend | Spring Boot | 350MB ~ 500MB | 800MB ~ 1GB+ | JVM 메모리 제한 설정 필요.
+Backend | Spring Boot | 350MB ~ 500MB | 800MB ~ 1GB+ | JVM 메모리 제한 설정 가능.
 Frontend | Next.js (SSG/ISR) | 150MB ~ 250MB | 300MB ~ 600MB | 트래픽 증가 시 Node.js 힙 메모리 증가.
-AI Server | FastAPI (Python) | 40MB ~ 60MB | 80MB ~ 150MB | LLM 모델에 GPU가 필요하니 별도의 인스턴스 필요.
+AI Server | FastAPI (Python) | 40MB ~ 60MB | 80MB ~ 150MB | LLM 모델은 별도의 GPU 인스턴스로 서빙.
 Database | MySQL | 300MB ~ 400MB | 500MB ~ 800MB | OS 캐시를 제외한 순수 프로세스 메모리.
 System/Etc | Ubuntu + Nginx | 300MB ~ 400MB | 400MB ~ 500MB | OS 커널, SSH, 로깅, Nginx 등 기본 점유.
-총합 (Total) | - | ~1.5GB | ~2GB ~ 3GB+ | 부하가 늘어날 시 4GB 한계에 도달함.
+총합 (Total) | - | ~1.5GB | ~2GB ~ 3GB+ | 부하가 늘어날 시 4GB 한계에 도달 가능성이 있음.
 - Spring + Next.js + DB + AI 서버가 동시에 실행 가능한 최소한의 사양
   - 초기에는 사용자 수가 적어 충분할 것으로 예상(모니터링 이후 e2-standard-2(vCPU2, 메모리 8GiB) 업그레이드)
   - Java의 빌드는 메모리를 많이 사용하므로 로컬에서 빌드를 진행해야 함
