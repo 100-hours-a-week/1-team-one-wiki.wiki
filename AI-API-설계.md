@@ -547,9 +547,9 @@ API 서버, LLM 서비스 등 주요 의존 서비스의 상태를 확인하기 
   "status": "healthy | degraded | unhealthy", // 전체 시스템의 헬스 상태 요약
   "version": "string",              // 현재 실행 중인 API 서버 애플리케이션 버전
   "timestamp": "string (ISO 8601)", // 헬스 체크 응답 생성 시각 (ISO 8601 포맷) - 응답 시점 확인용
-  "services": { // // 의존 서비스별 상태 정보
-    "vector_db": "string",  // vectorDB 연결 여부
-    "llm_service": "string" // LLM 추론 서비스 상태
+  "services": {                     // 의존 서비스별 상태 정보
+    "vector_db": "string",          // vectorDB 연결 여부
+    "llm_service": "string"         // LLM 추론 서비스 상태
   }
 }
 ```
