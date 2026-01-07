@@ -22,23 +22,20 @@
 무료 크레딧 | $300 (3개월) | $200 (6개월) | $200 (1개월) | ₩100,000 (3개월) | 공식 크레딧 정책
 인스턴스 비용(2 vCPU, 8GB) | ~$31/월(e2-medium USD 0.0429/h) | ~$30/월(t3.medium USD 0.0416/h) | ~$70/월(D2s) | ~₩85,000/월(Standard-g2) | 공식 가격표(2026.01 기준)
 시장 수요 | 중간(약 300+) | 높음(약 500+)  | 중간(약 300+) | 낮음(100 미만) | 원티드/사람인 채용공고
-레퍼런스(학습,커뮤니티) | 많음 | 매우 많음 | 많음 | 제한적 | 공식 문서, GitHub 예제, StackOverflow Q/A
+레퍼런스(학습,커뮤니티) | 150K+(StackOverflow)<br/>GitHub ★ 5K+ 레포 다수  | 400K+(StackOverflow)<br/>GitHub ★ 10K~50K 레포 다수 | 200K+(StackOverflow)<br/>GitHub ★ 5K~20K 레포 다수  | 1K 미만(StackOverflow)<br/>GitHub ★ 1K 미만  | 공식 문서, GitHub, StackOverflow Q/A
 관리형 서비스 | 150+ 서비스 | 200+ 서비스 | 150+ 서비스 | 50+ 서비스 | 공식 서비스 카탈로그
 CLI 친화성 | 높음 | 높음 | 중간 (Portal 중심) | 중간 | 공식 문서
 
 - GCP 선택 및 근거:
   - **비용 효율성**: 무료 크레딧 $300으로 초기 단계(V1- MVP) 전체를 무료로 운영 가능하며, 크레딧 소진 후에도 인스턴스 비용이 AWS 대비 20% 저렴해 필요 시 추가 활용 가능
-  - **낮은 학습 곡선**: 팀원들의 AWS 경험을 활용 가능. GCP의 Compute Engine, Cloud Storage, VPC 등 핵심 개념이 AWS의 EC2, S3, VPC와 1:1 대응되어 학습 시간 최소화
   - **AWS 마이그레이션 용이성**: GCP에서 구축한 IaaS 아키텍처(VPC 구조, 서브넷 설계, 방화벽 규칙, IAM 권한 관리)를 AWS로 거의 그대로 이전 가능하여 전환 시 재학습 비용 없음
 
 - 타 플랫폼 미선택 이유:
   - **Azure**:
     - Windows Server 중심 설계로 Portal(GUI) 기반 워크플로우 강조. 리눅스 CLI 지원은 하지만 대부분의 설정이 Portal을 거쳐야 하여 팀의 CLI 기반 개발 환경과 불일치
-    - 서비스 명명 체계가 AWS/GCP와 상이(예: Virtual Network vs VPC, App Service vs Compute Engine)하여 AWS 마이그레이션 시 추가 학습 비용 발생
-    - GCP 대비 비용이 조금 더 비쌈
   - **NCloud**
     - 무료 크레딧 10만원(약 $85)으로 타 플랫폼 대비 1/3 수준이며, 관리형 서비스 종류도 제한적(50+ vs 150+)
-    - 국내 플랫폼이지만 글로벌 레퍼런스가 비교적 부족(GitHub 1만 미만, Stack Overflow 질문 수백 건)으로 트러블슈팅 시 해결 사례 찾기 비교적 어려움
+    - 국내 플랫폼이지만 글로벌 레퍼런스가 비교적 부족(GitHub 1K 미만, Stack Overflow 질문 수백 건)으로 트러블슈팅 시 해결 사례 찾기 비교적 어려움
 
 ### 3.2 AWS 마이그레이션 계획
 GCP 크레딧 사용량
