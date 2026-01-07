@@ -48,8 +48,8 @@
 #### Request
 ```json
 {
-  "survey": "*survey",    // 설문조사 응답
-  "routine_count": "int"  // 생성할 루틴 개수
+  "survey": "*survey",      // 설문조사 응답
+  "routine_count": "number" // 생성할 루틴 개수
 }
 ```
 
