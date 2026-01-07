@@ -1,6 +1,6 @@
 # AI API 설계 문서
 
-> 설계 단계에서 작성된 명세서로, 추후 구현 단계에서 로직에 따라 데이터 스키마가 변경될 수 있음  
+> 사용자 설문조사 확정 후 입력 스키마 작성 완료할 예정
 > [Google Sheet](https://docs.google.com/spreadsheets/d/1r4NZmMe8KqGv96QwOdPSX44H5qY-w8YJR4NU99IVZCA/edit?gid=0#gid=0)
 
 | Version | Date | Changes |
@@ -8,6 +8,7 @@
 | 1.0.0 | 2024-01-04 | 초기 API 설계 |
 | 1.0.1 | 2024-01-05 | 수정할 부분 "✍️" 처리 |
 | 1.0.2 | 2024-01-06 | 데이터 스키마 수정: hold/rep 반영 |
+| 1.0.3 | 2024-01-07 | 데이터 스키마 수정:<br>점수 계산 로직 분리 - 키포인트 반환 |
 
 
 ---
@@ -31,7 +32,6 @@
 | 2  | `/api/routines/{task_id}`   |  `GET`   | 작업 상태 조회 (폴백용) |
 | 3  | `/api/routines/{task_id}`   | `DELETE` | 작업 취소 |
 | 4  | `/api/health`               |  `GET`   | 헬스 체크 |
-| *  | `/api/routines/{task_id}`   |  `SSE`   | 실시간 push 알림 (Event Stream) |
 
 
 
@@ -58,6 +58,10 @@
 | Header | `Content-Type` | `string` | ✅ | application/json |
 | Header | `Authorization` | `✍️` | ✅ | 인증 토큰 |
 
+
+
+
+
 #### Response
 ```json
 {
@@ -80,8 +84,12 @@
 
 **Request**
 ```json
-{✍️}
+{
+  "survey": ✍️,    // 설문조사 응답
+  "routine_count": 1  // 생성할 루틴 개수
+}
 ```
+
 **Response:200**
 ```json
 {
@@ -141,28 +149,140 @@
 | Path | `task_id` | `string (UUID)` | ✅ | 조회할 루틴 생성 작업의 고유 식별자 |
 | Header | `Authorization` | `✍️` | ✅ | 인증 토큰 |
 
+
 #### Response
+
+<details>
+<summary><strong>운동 플랜 반환 스키마</strong></summary>
+
+**전체 Body**:
 ```json
-// 그냥 예시 - 확정 아님, 수정될 수 있음
 {
-  "task_id": "string (UUID)", // 조회할 루틴 생성 작업의 고유 식별자
-  "status": "string",         // 작업 상태
-  "progress": "int",          // 작업 진행도 (%)
-  "current_step": "string",   // 현재 진행 중인 단계
-  "routines": "*routines",    // 작업 완료 시 루틴을 담을 부분
-  "summary" : {
-    "total_routines": "int",
-    "total_exercises": "int"
+  "task_id": "string",            // 루틴 생성 작업의 고유 식별자 (UUID)
+  "status": "string",             // 작업 상태 (예: pending, processing, completed, failed)
+  "progress": "number",           // 작업 진행도 (%)
+  "current_step": "string",       // 현재 진행 중인 단계명
+
+  "summary": {
+    "total_routines": "number",   // 생성된 전체 루틴 수
+    "total_exercises": "number"   // 생성된 전체 운동 수
   },
-  "error_message": "string",  // 에러 메시지
-  "completed_at": "string",     // 플랜 생성 시간
+
+  "error_message": "string",      // 작업 실패 시 에러 메시지 (정상 시 빈 문자열 또는 null)
+  "completed_at": "string",       // 플랜 생성 완료 시간 (ISO 8601 문자열)
+
+  "routines": [
+    {
+      "routine_id": "number",     // 루틴 고유 식별자
+      "total_duration": "number", // 루틴 전체 소요 시간 (초)
+
+      "reason": "string",         // 해당 루틴이 이렇게 구성된 이유에 대한 설명
+      "category_distribution": {  // 사용자 설문 기반 카테고리 가중치
+        "neck": "number",
+        "shoulder": "number"
+      },
+
+      "exercises": []             // 루틴에 포함된 운동 목록 (exercise 객체 배열)
+    }
+  ]
 }
 ```
+
+***exercise**:
+```json
+{
+  "exercise_id": "string",        // 운동 고유 식별자
+  "name": "string",               // 운동 이름
+  "description": "string",        // 운동 설명
+  "category": "string",           // 운동 카테고리 (예: neck, shoulder)
+  "type": "string",               // 운동 타입 ("hold" | "rep")
+  "duration": "number",           // 운동 지속 시간 또는 1회 수행 시간 (초)
+  "target_reps": "number | null", // 목표 반복 횟수 (hold 타입의 경우 null)
+  "reference_pose": {}            // 기준 자세 또는 기준 동작 정보
+}
+
+```
+
+**reference_pose - hold 타입**
+```json
+{
+  "target_keypoints": "array",    // 기준이 되는 주요 관절 목록
+  "keyframes": [
+    {
+      "phase": "string",          // 단계 이름 (예: start, hold)
+      "description": "string",    // 해당 단계에 대한 설명
+      "keypoints": "array"        // 단계별 관절 좌표 정보
+    }
+  ]
+}
+```
+| Key | Type | Description |
+|---|---|---|
+| exercise_id | string | 운동 고유 식별자 |
+| name | string | 운동 이름 |
+| description | string | 운동 설명 |
+| category | string | 운동 카테고리 (예: neck, shoulder) |
+| type | string | 운동 타입 (고정: "hold") |
+| duration | number | 유지 시간 (초 단위) |
+| target_reps | number \| null | 반복 목표 횟수 (hold의 경우 null 허용) |
+| reference_pose | object | 기준 자세 정보 |
+| reference_pose.target_keypoints | array | 주요 기준 관절 목록 |
+| reference_pose.keyframes | array | 자세 단계 정보 |
+| reference_pose.keyframes[].phase | string | 단계 이름 (예: start, hold) |
+| reference_pose.keyframes[].description | string | 해당 단계 설명 |
+| reference_pose.keyframes[].keypoints | array | 단계별 관절 좌표 정보 |
+
+
+***reference_pose - rep 타입**:
+```json
+{
+  "keyframes": [
+    {
+      "phase": "string",          // 동작 단계 (예: down, up)
+      "timestamp_ratio": "number",// 전체 동작 대비 시간 비율 (0 ~ 1)
+      "keypoints": "array"        // 해당 프레임의 관절 좌표
+    }
+  ],
+  "total_duration": "number",     // 전체 기준 동작 시간 (초)
+  "fps_hint": "number"            // 기준 FPS (보간·DTW 계산 참고용)
+}
+```
+| Key | Type | Description |
+|---|---|---|
+| exercise_id | string | 운동 고유 식별자 |
+| name | string | 운동 이름 |
+| description | string | 운동 설명 |
+| category | string | 운동 카테고리 |
+| type | string | 운동 타입 (고정: "rep") |
+| duration | number | 1회 수행 예상 시간 (초) |
+| target_reps | number | 목표 반복 횟수 |
+| reference_sequence | object | 기준 동작 시퀀스 |
+| reference_sequence.keyframes | array | 동작 프레임 시퀀스 |
+| reference_sequence.keyframes[].phase | string | 동작 단계 (예: down, up) |
+| reference_sequence.keyframes[].timestamp_ratio | number | 전체 동작 대비 시간 비율 (0~1) |
+| reference_sequence.keyframes[].keypoints | array | 해당 프레임의 관절 좌표 |
+| reference_sequence.total_duration | number | 전체 기준 동작 시간 (초) |
+| reference_sequence.fps_hint | number | 기준 FPS (보간·DTW 참고용) |
+
+</details>
+
+
 | Status | Description |
 |--------|-------------|
 | `200 OK` | 작업 상태 및 진행 정보 조회 성공 |
 | `401 Unauthorized` | 인증 토큰이 유효하지 않거나 만료됨 |
 | `404 Not Found` | 존재하지 않거나 만료된 작업 (TTL 1시간) |
+
+
+#### Progress Event Sequence (AI Worker가 발행하는 순서)
+| status | progress (%) | current_step |
+|--------|--------------|--------------|
+| `IN_PROGRESS` | 10 | `건강 점수 계산 중` |
+| `IN_PROGRESS` | 25 | `카테고리 우선순위 분석 중` |
+| `IN_PROGRESS` | 40 | `맞춤 운동 검색 중` |
+| `IN_PROGRESS` | 60 | `AI가 최적의 루틴 구성 중` |
+| `IN_PROGRESS` | 75 | `최종 추천 결과 검증 중` |
+| `COMPLETED` | 100 | `운동 플랜 추천 완료!` (최종 루틴 데이터 전송) |
 
 
 #### Example
@@ -175,36 +295,127 @@
 {
   "task_id": "9f3a2c1b-7c1e-4a6b-9d3a-2c1b7c1e4a6b",
   "status": "IN_PROGRESS",
-  "progress": 45,
-  "current_step": "ANALYZING_SURVEY",
-  "routines": null,
+  "progress": 40,
+  "current_step": "맞춤 운동 검색 중",
   "summary": null,
   "error_message": null,
-  "completed_at": null
+  "completed_at": null,
+  "routines": null
 }
 ```
 **200(완료)**
 ```json
 {
   "task_id": "9f3a2c1b-7c1e-4a6b-9d3a-2c1b7c1e4a6b",
+
   "status": "COMPLETED",
   "progress": 100,
-  "current_step": "DONE",
-  "routines": [
-    {
-      "routine_id": "routine_001",
-      "name": "Morning Stretch",
-      "exercises": [
-        { "exercise_id": "ex_01", "name": "Neck Stretch", "duration": 60 }
-      ]
-    }
-  ],
+  "current_step": "운동 플랜 추천 완료!",
+
   "summary": {
     "total_routines": 1,
-    "total_exercises": 1
+    "total_exercises": 2
   },
   "error_message": null,
-  "completed_at": "2026-01-06T15:42:10Z"
+  "completed_at": "2026-01-06T15:42:10Z",
+
+  "routines": [
+    {
+      "routine_id": 1,
+      "total_duration": 175,
+
+      "reason": "아침 워밍업 루틴으로 목 건강을 최우선으로 고려하여 허리와 어깨를 보조적으로 구성", // 왜 이 루틴이 이렇게 구성되었는지 (LLM 설명 / 설문 기반)
+
+      // 사용자 설문 기반 카테고리 가중치
+      "category_distribution": {
+        "neck": 0.5,
+        "shoulder": 0.5
+      },
+
+      "exercises": [
+        {
+          "exercise_id": "ex_neck_001",
+          "name": "목 좌우 스트레칭",
+          "description": "고개를 천천히 좌우로 기울여 목 옆 근육을 이완시킨다",
+          "category": "neck",
+
+          "type": "hold",
+          "duration": 30,
+          "target_reps": null,   // reps일 경우만 사용
+          
+          "reference_pose": {
+            "target_keypoints": [0, 7, 8, 11, 12],
+            "keyframes": [
+              {
+                "phase": "start",
+                "description": "준비 자세",
+                "keypoints": [
+                  [0.500, 0.300, -0.100],
+                  [0.450, 0.280, -0.080],
+                  [0.550, 0.280, -0.080],
+                  [0.400, 0.450, -0.050],
+                  [0.600, 0.450, -0.050]
+                ]
+              },
+              {
+                "phase": "hold",
+                "description": "목 기울인 자세 (유지)",
+                "keypoints": [
+                  [0.500, 0.300, -0.100],
+                  [0.420, 0.250, -0.080],
+                  [0.550, 0.280, -0.080],
+                  [0.400, 0.450, -0.050],
+                  [0.600, 0.450, -0.050]
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "exercise_id": "ex_shoulder_002",
+          "name": "어깨 으쓱 운동",
+          "description": "어깨를 귀 쪽으로 끌어올렸다 내린다",
+          "category": "shoulder",
+
+          "type": "reps",
+          "duration": null, // hold 일 경우에만 사용
+          "target_reps": 10,
+          
+          "reference_sequence": {
+            "keyframes": [
+              {
+                "phase": "start",
+                "timestamp_ratio": 0.0,
+                "keypoints": [[0.400, 0.450, -0.050], [0.600, 0.450, -0.050], ...]
+              },
+              {
+                "phase": "quarter",
+                "timestamp_ratio": 0.25,
+                "keypoints": [[0.400, 0.400, -0.050], [0.600, 0.400, -0.050], ...]
+              },
+              {
+                "phase": "peak",
+                "timestamp_ratio": 0.5,
+                "keypoints": [[0.400, 0.350, -0.050], [0.600, 0.350, -0.050], ...]
+              },
+              {
+                "phase": "three_quarter",
+                "timestamp_ratio": 0.75,
+                "keypoints": [[0.400, 0.400, -0.050], [0.600, 0.400, -0.050], ...]
+              },
+              {
+                "phase": "end",
+                "timestamp_ratio": 1.0,
+                "keypoints": [[0.400, 0.450, -0.050], [0.600, 0.450, -0.050], ...]
+              }
+            ],
+            "total_duration": 2.0, // 시간 정규화(Time Normalization)용
+            "fps_hint": 30         // 프론트엔드 성능 최적화 힌트 & 카운팅 안정성 판단
+          }
+        }
+      ]
+    }
+  ]
 }
 ```
 
@@ -215,10 +426,10 @@
   "status": "FAILED",
   "progress": 100,
   "current_step": "FAILED",
-  "routines": null,
   "summary": null,
   "error_message": "설문 데이터를 분석하는 과정에서 오류가 발생했습니다.",
-  "completed_at": "2026-01-06T15:40:02Z"
+  "completed_at": "2026-01-06T15:40:02Z",
+  "routines": null
 }
 ```
 
@@ -396,143 +607,9 @@ API 서버, LLM 서비스 등 주요 의존 서비스의 상태를 확인하기 
 ---
 
 
-### [임시] 실시간 상태 Push (SSE) API
-> :bulb: AI서버->BE서버로 API 요청 방식 활용 시, 구현하지 않을 Endpoint
-
-AI 서버가 루틴 생성 작업의 진행 상태와 최종 결과를 Server-Sent Events(SSE)를 통해 실시간으로 Push하는 API로, 클라이언트는 단방향 스트리밍 연결을 통해 Polling 없이 낮은 지연 시간으로 작업 상태를 수신할 수 있다.
-
-**Endpoint**  
-`GET /api/routines/{task_id}/events`
-
-#### Request
-```json
-```
-| Location | Field | Type | Required | Description |
-|----------|-------|------|----------|-------------|
-| Path | `task_id` | `string (UUID)` | ✅ | 추적할 루틴 생성 작업의 고유 식별자 |
-| Query | `token` | `string` | ✅ | 인증 토큰 (SSE 연결 시 쿼리 파라미터 사용) |
-
-#### Response
-```json
-```
-| Status | Description |
-|--------|-------------|
-| `200 OK` | 루틴 생성 작업이 큐에 등록되고 task_id 반환 |
-| `400 Bad Request` | 필수 파라미터 누락 또는 요청 값 검증 실패 |
-| `401 Unauthorized` | 인증 토큰이 유효하지 않거나 만료됨 |
-| `422 Unprocessable Entity` | 요청 데이터 타입 또는 값 범위 오류 |
-| `429 Too Many Requests` | 요청 한도 초과 |
-| `500 Internal Server Error` | 서버 내부 오류 또는 작업 큐 연결 실패 |
-
-
-#### Progress Event Sequence (AI Worker가 발행하는 순서)
-```
-1. progress (5%)   → "건강 점수 계산 중..."
-2. progress (15%)  → "카테고리 우선순위 분석 중..."
-3. progress (40%)  → "AI가 최적의 루틴 전략을 수립 중..."
-4. progress (60%)  → "맞춤 운동 검색 중..."
-5. progress (80%)  → "루틴 구성 중..."
-6. progress (95%)  → "AI가 루틴을 최적화 중..."
-7. completed (100%) → 최종 루틴 데이터 전송
-```
-
-#### Example
-
-<details>
-<summary>Check</summary>
-✍️
-</details>
-
-
-
----
-
 
 
 ## 공통 사항
-### 설문조사 구조 (미정) - *survey
-```json
-{}
-```
-
-### 플래닝 결과 (예시, 확정 아님) - *routines
-```json
-{
-  "task_id": "string (UUID)",
-
-  // 작업 상태
-  "status": "completed | in_progress | failed",
-  "progress": 100, // 0 ~ 100 (%)
-
-  "routines": [
-    {
-      "routine_id": 1,
-
-      // 왜 이 루틴이 이렇게 구성되었는지 (LLM 설명 / 설문 기반)
-      "reason": "아침 워밍업 루틴으로 목 건강을 최우선으로 고려하여 허리와 어깨를 보조적으로 구성",
-
-      // 사용자 설문 기반 카테고리 가중치
-      "category_distribution": {
-        "neck": 0.5,
-        "waist": 0.3,
-        "shoulder": 0.2
-      },
-
-      "exercises": [
-        {
-          "exercise_id": "ex_001",
-          "name": "목 좌우 스트레칭",
-          "description": "고개를 천천히 좌우로 기울여 목 옆 근육을 이완",
-          "category": "neck",
-          "difficulty": 1,
-
-          // 운동 유형에 따라 포즈 정확도 계산 방식이 달라짐
-          // hold: 유지형 (시간 기반)
-          // reps: 반복형 (횟수 기반)
-          "type": "hold",
-          "duration": 30,        // seconds (hold일 경우)
-          "target_reps": null,   // reps일 경우만 사용
-
-          // 🔑 포즈 정확도 계산을 위한 최소 단위 정의
-          // 실제 keypoint 좌표는 실시간 분석에서 사용 (여기선 기준만 전달)
-          "pose_evaluation": {
-            "method": "angle",          // angle | dtw
-            "keypoints": ["nose", "left_ear", "right_ear", "neck"],
-            "criteria": {
-              "neck_tilt": {
-                "min_angle": 20,
-                "max_angle": 40,
-                "tolerance": 5
-              }
-            }
-          }
-        },
-        {
-          "exercise_id": "ex_shoulder_002",
-          "name": "어깨 으쓱 운동",
-          "description": "어깨를 귀 쪽으로 끌어올렸다 내림",
-          "category": "shoulder",
-          "difficulty": 1,
-
-          "type": "reps",
-          "duration": null,
-          "target_reps": 10,
-
-          "pose_eval": {
-            "method": "dtw",             // 반복 동작은 DTW로 시계열 비교
-            "keypoints": ["left_shoulder", "right_shoulder", "left_elbow", "right_elbow"],
-            "criteria": {
-              "sequence_similarity": 0.8  // DTW 유사도 임계값
-            }
-          }
-        }
-      ],
-
-      "total_duration": 175
-    }
-  ]
-}
-```
 
 ### Error Response Format
 ```json
@@ -547,6 +624,7 @@ AI 서버가 루틴 생성 작업의 진행 상태와 최종 결과를 Server-Se
 | `TASK_NOT_FOUND`      | 404         | Task ID 존재하지 않음  |
 | `RATE_LIMIT_EXCEEDED` | 429         | 요청 한도 초과         |
 | `INTERNAL_ERROR`      | 500         | 서버 내부 오류         |
+
 
 
 
