@@ -44,7 +44,7 @@ CLI 친화성 | 높음 | 높음 | 중간 (Portal 중심) | 중간 | 공식 문�
 - GCP 금액 산정
 전환 근거:
 - 프로젝트 지원금 활용: AWS 100만원 지원금을 인프라 구축에 투자하여 안정적 운영 가능
-- 관리형 서비스 생태계: AWS는 업계 최다 관리형 서비스(200+)를 보유하여 필요한 ECS, RDS, CloudFront 등 다양한 관리형 서비스를 즉시 활용 가능
+- 관리형 서비스 생태계: AWS는 업계 최다 관리형 서비스(200+)를 보유하여 필요한 ECS, RDS, S3 등 다양한 관리형 서비스를 즉시 활용 가능
 - 아키텍처 이전 용이성: GCP에서 설계한 VPC 구조, IAM 권한 관리, 로드 밸런싱, 서브넷 구성 등의 IaaS 개념을 AWS로 직접 적용 가능하여 마이그레이션 리스크 최소화
 - 시장 표준: AWS는 채용 시장에서 가장 높은 수요(500+ 채용공고)를 보이며, 가장 풍부한 레퍼런스(GitHub 100만+)를 보유하여 팀원들의 클라우드 역량 강화에 유리
 
@@ -65,7 +65,7 @@ System/Etc | Ubuntu + Nginx | 300MB ~ 400MB | 400MB ~ 500MB | - | OS 커널, SSH
   - 초기에는 사용자 수가 적어 충분할 것으로 예상(모니터링 이후 e2-standard-2(vCPU2, 메모리 8GiB) 업그레이드)
   - 속도가 느려지겠지만 스왑 메모리를 2GB ~ 4GB 정도 설정 필요
   - Java의 빌드는 메모리를 많이 사용하므로 로컬에서 진행해야 함
-- 구성 요소: Next.js(SSR) + Spring Boot + FastAPI + DB(미정)
+- 구성 요소: Next.js(SSG/ISR) + Spring Boot + FastAPI + DB(미정)
 - 네트워크: VPC 단일 퍼블릭 서브넷, Nginx 리버스 프록시
 
 ### 4-2. Seoul(asia-northeast3) 기준 일주일 예상 견적서
@@ -121,6 +121,8 @@ MAU 100명을 기반으로 일일 방문자(DAU)를 산출하기 위해 서비�
 
 ---
 
+<br/>
+
 # 📜 배포 절차 설명서
 ### 1. 배포 개요
 - **배포 방식**: 일괄 수작업 배포 (Big Bang)
@@ -165,7 +167,7 @@ AI 서버 배포 | 클라우드 담당자(미카, 제임스) | - GCE에 SSH 접�
 구간 | 소요 시간 (예상) | 다운타임
 -- | -- | --
 Backend | 약 5~7분 | 약 1~3분 (JAR 재시작)
-Frontend | 약 3~5분 | 약 1~2분 (SSR 재시작)0분 (정적 배포 시)
+Frontend | 약 3~5분 | 약 1~2분 (Node.js 서버 재시작)0분 (정적 배포 시)
 AI Server | 약 3~5분 | 약 1~3분 (Uvicorn 재기동)
 사전 점검 + 검증 | 약 5분 | -
 전체 합계 | - 약 20~25분 |  
@@ -212,8 +214,8 @@ AI Server | 약 3~5분 | 약 1~3분 (Uvicorn 재기동)
 ```bash
 인스턴스 (/home/user/)
 ├── frontend/                  # Next.js 프로젝트
-│   ├── .next/                 # 빌드 결과물 (git ignored)
-│   ├── node_modules/          # 의존성 (git ignored)
+│   ├── .next/                 # 빌드 결과물 
+│   ├── node_modules/          # 의존성 
 │   ├── package.json
 │   ├── next.config.js
 │   └── frontend.log           # Next.js 실행 로그
@@ -241,6 +243,8 @@ AI Server | 약 3~5분 | 약 1~3분 (Uvicorn 재기동)
 > ✅ MVP/테스트 환경에서는 보안성과 편의성을 고려하여 SCP 사용을 선택
 > 
 ---
+
+<br/>
 
 ## 전체 배포 스크립트 (`deploy-all.sh`)
 ```bash
@@ -272,12 +276,10 @@ echo "전체 배포 완료"
 # 1. GCE 접속
 ssh -i ~/.ssh/gcp-key user@<ip>
 
-# 2. 최초 1회: 프로젝트 clone
-cd ~
-git clone https://github.com/<repo>.git frontend
+# 2. 프로젝트 디렉토리로 이동
 cd ~/frontend
 
-# 3. 배포 시작 - 최신 코드 받기
+# 3. 최신 코드 받기
 git pull origin main
 
 # 4. 의존성 설치 (package.json 변경 시)
@@ -286,17 +288,14 @@ npm ci
 # 5. 프로덕션 빌드
 npm run build
 
-# 6. 기존 Next.js 프로세스 종료
-pkill -f 'next start'
+# 6. PM2 무중단 재시작
+pm2 reload frontend
 
-# 7. Next.js SSR 서버 실행
-nohup npm start > ~/frontend/frontend.log 2>&1 &
+# 7. 상태 및 로그 확인
+pm2 list
+pm2 logs frontend --lines 50
 
-# 8. 로그 확인
-tail -f ~/frontend/frontend.log
-
-# 9. 프로세스 및 서비스 확인
-ps aux | grep node
+# 8. 헬스체크
 curl localhost:3000
 ```
 **왜 Git Pull 방식?**
@@ -309,7 +308,6 @@ curl localhost:3000
 ### 프론트엔드 개별 배포 스크립트 (`deploy-frontend.sh`)
 ```bash
 #!/bin/bash
-
 SSH_KEY="~/.ssh/gcp-key"
 SERVER_USER="user"
 SERVER_IP="<ip>"
@@ -317,6 +315,7 @@ SERVER_IP="<ip>"
 echo "프론트엔드 배포 시작"
 
 ssh -i $SSH_KEY $SERVER_USER@$SERVER_IP << 'EOF'
+ 
     echo "1. 최신 코드 가져오기..."
     cd ~/frontend
     git pull origin main
@@ -327,18 +326,21 @@ ssh -i $SSH_KEY $SERVER_USER@$SERVER_IP << 'EOF'
     echo "3. 프로덕션 빌드..."
     npm run build
     
-    echo "4. 기존 프로세스 종료..."
-    pkill -f 'next start'
-    sleep 2
+    echo "4. PM2 무중단 재시작..."
+    pm2 reload frontend
     
-    echo "5. Next.js SSR 서버 시작..."
-    nohup npm start > ~/frontend/frontend.log 2>&1 &
+    echo "5. 헬스체크..."
+    sleep 5
+    curl -fsS http://localhost:3000 >/dev/null || {
+        echo "헬스체크 실패! 롤백 필요"
+        exit 1
+    }
     
-    sleep 3
-    curl -fsS http://localhost:3000 >/dev/null
+    echo "6. PM2 상태 확인..."
+    pm2 list
 EOF
 
-echo "프론트엔드 배포 완료!"
+echo "프론트엔드 배포 완료"
 ```
 
 <br/>
@@ -528,6 +530,7 @@ echo "AI 서버 배포 완료!"
 
 # 프론트엔드 롤백 스크립트
 
+#!/bin/bash
 SSH_KEY="~/.ssh/gcp-key"
 SERVER_USER="user"
 SERVER_IP="<ip>"
@@ -535,7 +538,6 @@ SERVER_IP="<ip>"
 echo "프론트엔드 롤백"
 
 # 서버에서 Git 커밋 히스토리 조회
-echo "사용 가능한 커밋 히스토리:"
 ssh -i $SSH_KEY $SERVER_USER@$SERVER_IP << 'EOF'
     cd ~/frontend
     git log --oneline -10
@@ -551,20 +553,29 @@ fi
 # 롤백 실행
 echo "롤백 실행 중"
 ssh -i $SSH_KEY $SERVER_USER@$SERVER_IP << EOF
+
     cd ~/frontend
     
-    git checkout $COMMIT_HASH || exit 1
+    echo "1. $COMMIT_HASH로 체크아웃..."
+    git checkout $COMMIT_HASH
     
+    echo "2. 의존성 설치..."
     npm ci
     
+    echo "3. 빌드..."
     npm run build
     
-    pkill -f 'next start'
-
-    nohup npm start > ~/frontend/frontend.log 2>&1 &
+    echo "4. PM2 무중단 재시작..."
+    pm2 reload frontend
     
-    sleep 3
-		curl -fsS http://localhost:3000 >/dev/null
+    echo "5. 헬스체크..."
+    sleep 5
+    curl -fsS http://localhost:3000 >/dev/null || {
+        echo "롤백 실패!"
+        exit 1
+    }
+    
+    pm2 list
 EOF
 
 echo "롤백 완료"
