@@ -81,7 +81,7 @@
 
 #### Example
 <details>
-<summary><code>POST /api/routines/generate</code></summary>
+<summary><code>POST /api/routines</code></summary>
 
 **Request**
 ```json
