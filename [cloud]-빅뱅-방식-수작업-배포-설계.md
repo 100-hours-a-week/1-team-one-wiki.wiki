@@ -224,7 +224,6 @@ AI Server | 약 3~5분 | 약 1~3분 (Uvicorn 재기동)
 배포 담당자 로컬
 └── deploy/
     ├── scripts/
-    │   ├── deploy-all.sh        # 전체 배포 스크립트 
     │   ├── deploy-frontend.sh   # 프론트엔드 배포 스크립트
     │   ├── deploy-backend.sh    # 백엔드 배포 스크립트
     │   ├── deploy-ai.sh         # AI 서버 배포 스크립트
@@ -266,30 +265,6 @@ AI Server | 약 3~5분 | 약 1~3분 (Uvicorn 재기동)
 > ✅ MVP/테스트 환경에서는 보안성과 편의성을 고려하여 SCP 사용을 선택
 > 
 ---
-
-<br/>
-
-## 전체 배포 스크립트 (`deploy-all.sh`)
-```bash
-#!/bin/bash
-# -e : 명령어 하나라도 실패(exit code ≠ 0)하면 즉시 스크립트 중단
-# -u : 선언되지 않은 변수 사용 시 즉시 에러 (오타/누락 방지)
-# -o pipefail : 파이프라인(|) 중 하나라도 실패하면 전체 실패로 처리
-set -euo pipefail
-
-echo "전체 배포 시작"
-
-echo "[1/3] 백엔드 배포 중..."
-./deploy-backend.sh
-
-echo "[2/3] 프론트엔드 배포 중..."
-./deploy-frontend.sh
-
-echo "[3/3] AI 서버 배포 중..."
-./deploy-ai.sh
-
-echo "전체 배포 완료"
-```
 
 <br/>
 
@@ -370,12 +345,13 @@ echo "프론트엔드 배포 완료"
 
 ### Backend (Spring Boot)
 ```bash
-# 사전 조건: 서버에 ~/backend/release 디렉토리가 이미 존재해야 함 (최초 1회 생성 완료)
+# 사전 조건: 
+# 서버에 ~/backend/release 디렉토리가 이미 존재해야 함 (최초 1회 생성 완료)
+# java가 설치되어 있어야 함
 
 # === 로컬 환경 ===
 
 # 1. 로컬에서 빌드
-cd /path/to/backend
 ./gradlew clean build -x test
 
 # 2. JAR 파일 서버로 전송 (타임스탬프 포함)
@@ -389,19 +365,32 @@ scp -i ~/.ssh/gcp-key \
 # 3. 서버 접속
 ssh -i ~/.ssh/gcp-key user@<ip>
 
-# 4. 기존 프로세스 종료
+# 4. 서버에서 실행
+cd ~/backend
+
+# 5. 기존 프로세스 종료
 pkill -f 'backend.jar'
 
-# 5. 심볼릭 링크 생성
-cd ~/backend
-ln -sf ~/backend/release/backend-$TIMESTAMP.jar ~/backend/backend.jar
+# 6. 최신 파일의 타임스탬프 자동 추출
+LATEST_JAR=$(ls -t ~/backend/release/backend-*.jar | head -1)
 
-# 6. 새 JAR 실행
+# 7. 심볼릭 링크 생성
+ln -sf $LATEST_JAR ~/backend/backend.jar
+
+# 8. 확인
+ls -lh backend.jar
+
+# 9. JAR 실행
 nohup java -jar ~/backend/backend.jar > ~/backend/backend.log 2>&1 &
 
-# 7. 로그 및 헬스 체크
-tail -f ~/backend/backend.log
+# 10. 프로세스 확인
+sleep 5
+ps aux | grep backend.jar | grep -v grep
+
+# 11. 로그 확인
+tail -20 ~/backend/backend.log
 curl localhost:8080/actuator/health
+
 ```
 **왜 로컬 빌드?**
 - 빌드 환경이 로컬에 이미 구성되어 있음 (Gradle, JDK)
@@ -417,44 +406,107 @@ curl localhost:8080/actuator/health
 SSH_KEY="~/.ssh/gcp-key"
 SERVER_USER="user"
 SERVER_IP="<ip>"
-BACKEND_JAR="./build/libs/backend-0.0.1-SNAPSHOT.jar"
+BACKEND_JAR="../backend-0.0.1-SNAPSHOT.jar"
 
 # 타임스탬프 생성
 TIMESTAMP=$(date +%Y%m%d%H%M%S)
 
-echo "백엔드 배포 시작..."
+echo "백엔드 배포 시작"
 
-# 1. 로컬 빌드
-echo "1. 로컬 빌드 중..."
-./gradlew clean build -x test || exit 1
+# 1. 로컬 빌드(백엔드 개발자가 실행)
+# echo "1. 로컬 빌드 중..."
+# ./gradlew clean build -x test || exit 1
 
 # 2. JAR 파일 전송
-echo "2. JAR 파일 전송 중..."
-scp -i $SSH_KEY $BACKEND_JAR $SERVER_USER@$SERVER_IP:~/backend/release/backend-$TIMESTAMP.jar || exit 1
+echo "2. JAR 파일 전송 중... (backend-$TIMESTAMP.jar)"
+scp -i $SSH_KEY $BACKEND_JAR $SERVER_USER@$SERVER_IP:~/backend/release/backend-$TIMESTAMP.jar || {
+    echo "파일 전송 실패!"
+    exit 1
+}
+echo "파일 전송 완료"
+
+# ===== 서버 환경 =====
 
 # 3. 서버에서 배포 실행
 echo "3. 서버에서 배포 실행 중..."
-ssh -i $SSH_KEY $SERVER_USER@$SERVER_IP << EOF
-    mkdir -p ~/backend/release
+ssh -i $SSH_KEY $SERVER_USER@$SERVER_IP << 'EOF'
+    echo "[서버] 배포 프로세스 시작"
     
     # 기존 프로세스 종료
-    pkill -f 'backend.jar' || echo "기존 백엔드 없음"
-    sleep 2
+    echo "기존 프로세스 종료 중..."
+    pkill -f 'backend.jar' && echo "기존 프로세스 종료됨" || echo "기존 프로세스 없음"
+    sleep 3
+    
+    # 프로세스 종료 확인
+    if ps aux | grep 'backend.jar' | grep -v grep > /dev/null; then
+        echo " 프로세스가 아직 실행 중, 강제 종료..."
+        pkill -9 -f 'backend.jar'
+        sleep 1
+    fi
+    
+    # backend 디렉토리로 이동
+    cd ~/backend
+    
+    # 최신 JAR 파일 자동 탐지
+    LATEST_JAR=$(ls -t ~/backend/release/backend-*.jar | head -1)
+    echo "최신 파일: $LATEST_JAR"
     
     # 심볼릭 링크 생성
-    cd ~/backend
-    ln -sf ~/backend/release/backend-$TIMESTAMP.jar ~/backend/backend.jar
+    echo "심볼릭 링크 생성 중..."
+    ln -sf $LATEST_JAR ~/backend/backend.jar
+    ls -lh ~/backend/backend.jar
     
     # 새 JAR 실행
+    echo "새 JAR 실행 중..."
     nohup java -jar ~/backend/backend.jar > ~/backend/backend.log 2>&1 &
     
+    # 프로세스 시작 대기
+    echo "프로세스 시작 대기 (5초)..."
+    sleep 5
+    
     # 프로세스 확인
-    sleep 3
-    curl -fsS http://localhost:8080/actuator/health >/dev/null
-
-echo "백엔드 배포 완료!"
-
+    echo "프로세스 확인 중..."
+    if ps aux | grep 'backend.jar' | grep -v grep > /dev/null; then
+        echo "프로세스 실행 중"
+        ps aux | grep 'backend.jar' | grep -v grep | awk '{print "PID: " $2}'
+    else
+        echo "프로세스 시작 실패!"
+        echo "로그 확인:"
+        tail -20 ~/backend/backend.log
+        exit 1
+    fi
+    
+    # 헬스체크
+    echo "  → 헬스체크 중..."
+    for i in {1..10}; do
+        if curl -fsS http://localhost:8080/actuator/health > /dev/null 2>&1; then
+            echo "헬스체크 성공!"
+            break
+        else
+            if [ $i -eq 10 ]; then
+                echo "헬스체크 실패! (10회 시도)"
+                echo "최근 로그:"
+                tail -30 ~/backend/backend.log
+                exit 1
+            fi
+            echo "대기 중... ($i/10)"
+            sleep 2
+        fi
+    done
+    
+    echo "  [서버] 배포 완료!"
 EOF
+
+# 배포 결과 확인
+if [ $? -eq 0 ]; then
+    echo "백엔드 배포 성공!"
+    echo "접속 URL: http://$SERVER_IP:8080"
+    echo "헬스체크: http://$SERVER_IP:8080/actuator/health"
+    echo "배포 시간: $(date '+%Y-%m-%d %H:%M:%S')"
+else
+    echo "백엔드 배포 실패!"
+    exit 1
+fi
 ```
 
 <br/>
