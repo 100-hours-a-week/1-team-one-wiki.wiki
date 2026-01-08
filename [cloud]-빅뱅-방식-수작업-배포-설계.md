@@ -83,15 +83,16 @@ Network | 인스턴스 간 통신 | 여유분 반영 | $0.50
 - Compute Engine: e2-medium (vCPU 2개, 메모리 4GiB)
 
 서비스 구성요소 | 기술 스택 | 유휴 상태 메모리 사용량 | 비고
--- | -- | -- | -- | --
+-- | -- | -- | --
 Backend | Spring Boot | 350MB ~ 500MB | JVM 메모리 제한 설정 가능.
 Frontend | Next.js (SSG/ISR) | 150MB ~ 250MB | 트래픽 증가 시 Node.js 힙 메모리 증가.
 AI Server | FastAPI (Python) | 40MB ~ 60MB | LLM 모델은 별도의 GPU 인스턴스로 서빙.
 Database | MySQL | 300MB ~ 400MB | OS 캐시를 제외한 순수 프로세스 메모리.
 System/Etc | Ubuntu + Nginx | 300MB ~ 400MB | OS 커널, SSH, 로깅, Nginx 등 기본 점유.
 총합 (Total) | - | ~1.5GB | 선택한 인스턴스 메모리인 4GB를 넘지 않음.
+
 - Spring + Next.js + DB + AI 서버가 동시에 실행 가능한 최소한의 사양
-  - 초기에는 사용자 수가 적어 충분할 것으로 예상(모니터링 이후 e2-standard-2(vCPU2, 메모리 8GiB) 업그레이드)
+  - 초기에는 사용자 수가 적어 충분할 것으로 예상([[검증 | https://github.com/100-hours-a-week/1-team-one-wiki/wiki/%5Bcloud%5D-%EB%B9%85%EB%B1%85-%EB%B0%A9%EC%8B%9D-%EC%88%98%EC%9E%91%EC%97%85-%EB%B0%B0%ED%8F%AC-%EC%84%A4%EA%B3%84#6-%EB%B6%80%ED%95%98-%ED%85%8C%EC%8A%A4%ED%8A%B8%EB%A5%BC-%ED%86%B5%ED%95%9C-%EC%9D%B8%ED%94%84%EB%9D%BC-%ED%95%9C%EA%B3%84-%EA%B2%80%EC%A6%9D-%EB%B0%8F-%EA%B2%B0%EB%A1%A0]])
   - Java의 빌드는 메모리를 많이 사용하므로 로컬에서 빌드를 진행해야 함
 - 구성 요소: Next.js(SSG/ISR) + Spring Boot + FastAPI + DB(미정)
 - 네트워크: VPC 단일 퍼블릭 서브넷, Nginx 리버스 프록시
