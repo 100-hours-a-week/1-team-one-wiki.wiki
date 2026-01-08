@@ -130,6 +130,7 @@ jobs:
     if: github.event.pull_request.merged == true
 ```
 
+---
 <br/>
 
 ## 2. CI 파이프라인 흐름 및 실행 정책
@@ -237,10 +238,15 @@ Lint → Build → Test → Artifact Upload 순서로 진행되며, 모든 단�
     - 이는 QA 범위 혼선 및 롤백 복잡도 증가를 방지하기 위함입니다.
 - 모든 운영 배포는 **main 브랜치 PR 병합을 통해서만 수행**됩니다.
 
+---
+<br/>
+
 ## 3. CI 각 파트별 YAML 파일
 ### 3.1 Frontend
 - 향후 CI-CD 파일 통합을 고려해 push 기반의 feature ci는 별도 파일로 분리했습니다.
 - 유닛 테스트(임시: Jest) 및 통합 테스트(혹은 E2E)에 관한 자세한 설정은 프론트엔드 파트 담당자와 협의 후 최종 완성 예정입니다.
+- Lint 도구: ESLint
+  - 코드 품질 및 잠재적 오류 검사, 스타일 및 포매팅 검사 등을 검사합니다.
 
 #### frontend-ci.yml
 ```yaml
@@ -338,4 +344,108 @@ jobs:
       # 외부 라이브러리, 테스트 파일 등은 .eslintrc.js에서 추가 설정
       - name: Run ESLint
         run: npm run lint -- --max-warnings 100
+```
+
+<br/>
+
+### 3.2 Backend
+- 향후 CI-CD 파일 통합을 고려해 push 기반의 feature ci는 별도 파일로 분리했습니다.
+- 유닛 테스트(임시: JUnit, Mockito 선정) 및 통합 테스트에 관한 자세한 설정은 백엔드 파트 담당자와 협의 후 최종 완성 예정입니다.
+- Lint 도구: Checkstyle
+  - 코드 레이아웃 및 포맷팅, 네이밍 컨벤션, 코드 품질 문제(예: 사용하지 않는 import) 등을 검사합니다.
+
+#### backend-ci.yml
+```yaml
+name: Backend CI 2
+
+on:
+  pull_request:
+    types: [opened, synchronize]
+    branches: [dev, main]
+
+jobs:
+  ci: # PR 대상: Full CI (Lint → Build → Test → Artifact)
+    runs-on: ubuntu-latest
+    steps:
+      # 1. 코드 체크아웃
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      # 2. JDK 환경 설정 (캐싱 포함)
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+          cache: 'gradle' # 의존성: ~/.gradle/caches, ~/.gradle/wrapper 캐싱
+
+      # 3. Gradle 실행 권한 부여
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      # 4.Gradle 빌드 캐시 (선택적, 더 빠른 빌드)
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v3 # 빌드 캐싱
+
+      # Phase 1: Lint (Checkstyle)
+      # 추가적인 Checkstyle 설정 파일이 있어야 한다.
+      - name: Run Checkstyle
+        run: ./gradlew checkstyleMain checkstyleTest
+        continue-on-error: true  # 초기엔 경고만 (점진적 개선)
+
+      # Phase 2: Build
+      - name: Build with Gradle
+        run: ./gradlew clean build -x test
+
+      # Phase 3: Test (TODO: 테스트 작성 후 활성화)
+      # - name: Run unit tests
+      #   run: ./gradlew test
+
+      # Phase 4: Artifact Upload
+      # plane.jar 생성/저장 안하는 것은 build.gradle에서 설정
+      - name: Upload JAR artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-${{ github.sha }}
+          path: build/libs/*.jar
+          retention-days: 90
+          compression-level: 0  # JAR는 이미 압축됨
+```
+#### backend-feat-ci.yml
+```yaml
+name: Feature Branch CI 2
+
+on:
+  push:
+    branches:
+      - 'feature/**'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      # 1. 코드 체크아웃
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      # 2. JDK 환경 설정 (캐싱 포함)
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+          cache: 'gradle'
+
+      # 3. Gradle 실행 권한 부여
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      # Lint (Checkstyle)
+      - name: Run Checkstyle
+        run: ./gradlew checkstyleMain checkstyleTest
+        continue-on-error: true  # 초기엔 경고만 (점진적 개선)
 ```
