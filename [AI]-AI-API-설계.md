@@ -1,6 +1,6 @@
 # AI API 설계 문서
 
-> 사용자 설문조사 확정 후 입력 스키마 작성 완료할 예정
+> 사용자 설문조사 확정 후 입력 스키마 작성 완료할 예정  
 > [Google Sheet](https://docs.google.com/spreadsheets/d/1r4NZmMe8KqGv96QwOdPSX44H5qY-w8YJR4NU99IVZCA/edit?gid=0#gid=0)
 
 | Version | Date | Changes |
@@ -10,9 +10,6 @@
 | 1.0.2 | 2024-01-06 | 데이터 스키마 수정: DURATION/rep 반영 |
 | 1.0.3 | 2024-01-07 | 데이터 스키마 수정:<br>점수 계산 로직 분리 - 키포인트 반환 |
 | 1.0.4 | 2024-01-07 | 데이터 스키마 수정:<br>ERD 기준으로 key, 내용 정리 |
-| 1.0.5 | 2024-01-08 | 데이터 스키마 수정:<br>생성 요청 시 설문조사 정보 반영 |
-| 1.0.5 | 2024-01-08 | 데이터 스키마 수정:<br>RDB 기준 타입으로 통일 |
-
 
 
 ---
@@ -25,6 +22,7 @@
   * [2. 작업 상태 조회 API](#작업-상태-조회-api)
   * [3. 작업 취소 API](#작업-취소-api)
 * [공통 사항](#공통-사항)
+* [전달 사항](#전달-사항)
 
 
 
@@ -51,13 +49,8 @@
 #### Request
 ```json
 {
-  "routine_count": "INT",                 // 생성할 루틴 개수
-  "survey": [
-    {
-      "question_content": "VARCHAR(500)", // 설문 문항 본문
-      "selected_option": "TINYINT"        // 선택지 값 (1 ~ 5)
-    }
-  ]
+  "survey": "*survey",      // 설문조사 응답
+  "routine_count": "number" // 생성할 루틴 개수
 }
 ```
 
@@ -73,7 +66,7 @@
 #### Response
 ```json
 {
-  "task_id": "VARCHAR(36)" // 생성된 루틴 생성 작업의 고유 식별자
+  "task_id": "string" // 생성된 루틴 생성 작업의 고유 식별자
 }
 ```
 
@@ -88,45 +81,20 @@
 
 #### Example
 <details>
-<summary><code>POST /api/routines/generate</code></summary>
+<summary><code>POST /api/routines</code></summary>
 
 **Request**
 ```json
 {
-  "routine_count": 1,  // 생성할 루틴 개수
-  "survey": [
-    {
-      "question_content": "최근 1주일 동안, 목 부위의 불편함이나 통증은 어느 정도였나요?",
-      "selected_option": 4
-    },
-    {
-      "question_content": "최근 1주일 동안, 어깨 부위에 뻐근함이나 통증을 느낀 정도는 어느 정도였나요?",
-      "selected_option": 3
-    },
-    {
-      "question_content": "최근 1주일 동안, 허리(요추) 부위의 불편함이나 통증은 어느 정도였나요?",
-      "selected_option": 2
-    },
-    {
-      "question_content": "최근 1주일 동안, 손목 사용 시 불편함이나 부담을 느낀 정도는 어느 정도였나요?",
-      "selected_option": 3
-    },
-    {
-      "question_content": "최근 1주일 동안, 하루 평균 장시간 앉아서 보내는 시간은 어느 정도였나요?",
-      "selected_option": 5
-    },
-    {
-      "question_content": "최근 1주일 동안, 전반적인 신체 피로감은 어느 정도였나요?",
-      "selected_option": 4
-    }
-  ]
+  "survey": ✍️,    // 설문조사 응답
+  "routine_count": 1  // 생성할 루틴 개수
 }
 ```
 
 **Response:200**
 ```json
 {
-  "task_id": "550e8400-e29b-41d4-a716-446655440000"
+  "task_id": "task_9f3a2c1b"
 }
 ```
 
@@ -168,8 +136,6 @@
 
 
 ### 작업 상태 조회 API
-> **기본적으로 작업 결과는 콜백API를 통해 AI 서버에서 직접 전달하나, 오류 등의 이유로 콜백이 불가능한 경우 해당 API를 BE에서 직접 호출하여 작업 상태를 확인하도록 한다.**
-
 루틴 생성 작업의 현재 상태와 진행 정보를 HTTP GET 방식으로 조회할 수 있는 폴백용 API (2초 간격 Polling 권장)
 
 **Endpoint**  
@@ -181,7 +147,7 @@
 ```
 | Location | Field | Type | Required | Description |
 |----------|-------|------|----------|-------------|
-| Path | `task_id` | `VARCHAR(36)` - UUID | ✅ | 조회할 루틴 생성 작업의 고유 식별자 |
+| Path | `task_id` | `string (UUID)` | ✅ | 조회할 루틴 생성 작업의 고유 식별자 |
 | Header | `Authorization` | `✍️` | ✅ | 인증 토큰 |
 
 
@@ -189,7 +155,7 @@
 
 ```json
 {
-  "task_id": "VARCHAR(36)",
+  "task_id": "CHAR(36)",
   "status": "VARCHAR(20)",
   "progress": "TINYINT",
   "current_step": "VARCHAR(100)",
@@ -223,21 +189,21 @@
 
 | 필드 | 타입 (RDB) | 설명 |
 |----------|----------|------|
-| `task_id` | `VARCHAR(36)` | 비동기 작업 고유 ID (UUID, 하이픈 포함 고정 길이) |
-| `status` | `VARCHAR(20)` | 작업 상태 (`IN_PROGRESS`, `COMPLETED`, `FAILED`) |
-| `progress` | `TINYINT` | 작업 진행률 (0 ~ 100) |
-| `current_step` | `VARCHAR(100)` | 현재 또는 마지막 수행 단계 설명 |
-| `summary.total_routines` | `INT` | 생성된 루틴 개수 (완료 시에만 유효) |
-| `summary.total_exercises` | `INT` | 전체 운동 개수 (완료 시에만 유효) |
-| `error_message` | `VARCHAR(500)` | 오류 메시지 (FAILED 시에만 사용) |
-| `completed_at` | `TIMESTAMP` | 작업 종료 시각 (UTC, ISO 8601 기반) |
-| `routines.routine_id` | `INT` | 루틴 식별자 |
-| `routines.reason` | `VARCHAR(300)` | 루틴 구성 이유 (자연어 설명) |
-| `routines.exercises.exercise_id` | `VARCHAR(50)` | 운동 식별자 |
-| `routines.exercises.type` | `VARCHAR(10)` | 운동 타입 (`DURATION`, `REPS`) |
-| `routines.exercises.limit_time` | `SMALLINT` | 최대 허용 시간 (초) |
-| `routines.exercises.duration_time` | `SMALLINT` | 유지 시간 (초, DURATION 타입) |
-| `routines.exercises.target_reps` | `SMALLINT` | 목표 반복 횟수 (REPS 타입) |
+| `task_id` | CHAR(36) | 비동기 작업 고유 ID (UUID, 하이픈 포함 고정 길이) |
+| `status` | VARCHAR(20) | 작업 상태 (`IN_PROGRESS`, `COMPLETED`, `FAILED`) |
+| `progress` | TINYINT | 작업 진행률 (0 ~ 100) |
+| `current_step` | VARCHAR(100) | 현재 또는 마지막 수행 단계 설명 |
+| `summary.total_routines` | INT | 생성된 루틴 개수 (완료 시에만 유효) |
+| `summary.total_exercises` | INT | 전체 운동 개수 (완료 시에만 유효) |
+| `error_message` | VARCHAR(500) | 오류 메시지 (FAILED 시에만 사용) |
+| `completed_at` | TIMESTAMP | 작업 종료 시각 (UTC, ISO 8601 기반) |
+| `routines.routine_id` | INT | 루틴 식별자 |
+| `routines.reason` | VARCHAR(300) | 루틴 구성 이유 (자연어 설명) |
+| `routines.exercises.exercise_id` | VARCHAR(50) | 운동 식별자 |
+| `routines.exercises.type` | VARCHAR(10) | 운동 타입 (`DURATION`, `REPS`) |
+| `routines.exercises.limit_time` | SMALLINT | 최대 허용 시간 (초) |
+| `routines.exercises.duration_time` | SMALLINT | 유지 시간 (초, DURATION 타입) |
+| `routines.exercises.target_reps` | SMALLINT | 목표 반복 횟수 (REPS 타입) |
 
 
 | Status | Description |
@@ -367,7 +333,7 @@
 ```
 | Location | Field | Type | Required | Description |
 | -------- | ----- | ---- | -------- | ----------- |
-| Path     | `task_id` | `VARCHAR(36)` - UUID | ✅ | 취소할 루틴 생성 작업의 고유 식별자 |
+| Path     | `task_id` | `string (UUID)` | ✅ | 취소할 루틴 생성 작업의 고유 식별자 |
 | Header   | `Authorization` | `✍️` | ✅ | 인증 토큰 |
 
 
@@ -443,12 +409,12 @@ API 서버, LLM 서비스 등 주요 의존 서비스의 상태를 확인하기 
 **Request Headers**: None (Public endpoint)
 ```json
 {
-  "status": "VARCHAR(20)",        // healthy | degraded | unhealthy
-  "version": "VARCHAR(50)",       // API 서버 애플리케이션 버전
-  "timestamp": "DATETIME",        // 헬스 체크 응답 생성 시각 (ISO 8601)
-  "services": {                   // 외부 서비스 연결 여부
-    "vector_db": "VARCHAR(20)",   // healthy | degraded | unhealthy | timeout
-    "llm_service": "VARCHAR(20)"  // healthy | degraded | unhealthy | timeout
+  "status": "healthy | degraded | unhealthy", // 전체 시스템의 헬스 상태 요약
+  "version": "string",              // 현재 실행 중인 API 서버 애플리케이션 버전
+  "timestamp": "string (ISO 8601)", // 헬스 체크 응답 생성 시각 (ISO 8601 포맷) - 응답 시점 확인용
+  "services": {                     // 의존 서비스별 상태 정보
+    "vector_db": "healthy | degraded | unhealthy | timeout", // vectorDB 연결 여부
+    "llm_service": "healthy | degraded | unhealthy | timeout" // LLM 추론 서비스 상태
   }
 }
 ```
@@ -536,3 +502,30 @@ API 서버, LLM 서비스 등 주요 의존 서비스의 상태를 확인하기 
 * Error Response 상세 메타데이터: timestamp, path, request_id는 초기 단계에서는 생략
 * Error 재시도 시간 정책: Retry 가능 여부만 고려, 구체적인 시간은 운영 데이터 기반으로 결정
 * CORS Policy 상세 설정: 개발/운영 환경 확정 후 구체화
+
+
+--- 
+
+## 전달 사항
+* 운동 데이터 동기화 API: 운동 데이터 긁어올 수 있는 api 필요함! (벡터DB용)
+* AI -> BE로 플랜 데이터 넣을 수 있는 api 필요함!
+
+BE에 추가로 저장해야 하는 운동 데이터
+```
+"category": "varchar(50)", // 💡 neck | shoulder | wrist | lower_back
+"difficulty": "tinyint", // 💡 1 | 2 | 3
+"tags": "varchar(500)", // 💡 "거북목,손목터널증후군,목통증" (comma-separated)
+```
+
+BE에 저장해야 하는 운동 점수 계산용 데이터
+
+| Key | Example | Description | REPS | DURATION |
+|-----|------|-------------|------|----------|
+| exercise_id | ? | 운동 식별자 | :white_check_mark: | :white_check_mark: |
+| target_keypoints | [0, 7, 8, 11, 12] | 기준이 되는 주요 관절 목록 | :white_check_mark: | :white_check_mark: |
+| total_duration   | 2.0 | 전체 기준 동작 시간 (초) | :white_check_mark: | :x: |
+| fps_hint         | 30 | 기준 FPS (보간·DTW 참고용) | :white_check_mark: | :x: |
+| keyframes        | - | 점수 기준 정보 | :white_check_mark: 자세 단계 정보 | :white_check_mark: 동작 프레임 시퀀스 |
+| keyframes[].phase | "peak" | 동작 단계 이름 | :white_check_mark: down \| up | :white_check_mark: start \| quarter \| peak \| three_quarter \| end |
+| keyframes[].timestamp_ratio | 0.25 | 전체 동작 대비 시간 비율 (0~1) | :white_check_mark: | :x: |
+| keyframes[].keypoints | [[0.400, 0.400, -0.050], [0.600, 0.400, -0.050], ...] | 해당 프레임의 관절 좌표 | :white_check_mark: | :white_check_mark: |
