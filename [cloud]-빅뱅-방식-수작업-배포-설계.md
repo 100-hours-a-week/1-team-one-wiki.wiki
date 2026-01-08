@@ -599,17 +599,65 @@ ssh -i $SSH_KEY $SERVER_USER@$SERVER_IP << 'EOF'
     echo "3. 의존성 설치..."
     pip install -r requirements.txt
     
-    echo "4. 기존 프로세스 종료..."
-    pkill -f 'uvicorn'
+    echo "4. 기존 프로세스 종료 중..."
+    pkill -f 'uvicorn' && echo "기존 프로세스 종료됨" || echo "기존 프로세스 없음"
     sleep 2
+    
+    # 프로세스 종료 확인
+    if ps aux | grep 'uvicorn' | grep -v grep > /dev/null; then
+        echo "프로세스가 아직 실행 중, 강제 종료..."
+        pkill -9 -f 'uvicorn'
+        sleep 2
+    fi
     
     echo "5. FastAPI 서버 시작..."
     nohup uvicorn main:app --host 0.0.0.0 --port 8000 > ~/ai/ai.log 2>&1 &
     
-    # 프로세스 확인
+    echo "6. 프로세스 시작 대기..."
     sleep 3
-    curl -fsS http://localhost:8000/docs >/dev/null
+    
+    # 프로세스 확인
+    echo "7. 프로세스 확인 중..."
+    if ps aux | grep 'uvicorn' | grep -v grep > /dev/null; then
+        echo "프로세스 실행 중"
+        ps aux | grep 'uvicorn' | grep -v grep | awk '{print "PID: " $2}'
+    else
+        echo "프로세스 시작 실패!"
+        echo "로그 확인:"
+        tail -20 ~/ai/ai.log
+        exit 1
+    fi
+    
+    echo "8. 로그 확인..."
+    tail -20 ~/ai/ai.log
+    
+    echo "9. 헬스체크..."
+    for i in {1..10}; do
+        if curl -fsS http://localhost:8000/health > /dev/null 2>&1; then
+            echo "헬스체크 성공!"
+            break
+        else
+            if [ $i -eq 10 ]; then
+                echo "헬스체크 실패! (10회 시도)"
+                echo "최근 로그:"
+                tail -30 ~/ai/ai.log
+                exit 1
+            fi
+            echo "대기 중... ($i/10)"
+            sleep 2
+        fi
+    done
 EOF
+
+if [ $? -eq 0 ]; then
+    echo "AI 서버 배포 성공!"
+    echo "접속 URL: http://$SERVER_IP:8000"
+    echo "헬스체크: http://$SERVER_IP:8000/health"
+    echo "배포 시간: $(date '+%Y-%m-%d %H:%M:%S')"
+else
+    echo "AI 서버 배포 실패!"
+    exit 1
+fi
 
 echo "AI 서버 배포 완료!"
 ```
