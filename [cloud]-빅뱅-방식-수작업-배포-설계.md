@@ -95,7 +95,7 @@ System/Etc | Ubuntu + Nginx | 300MB ~ 400MB | OS 커널, SSH, 로깅, Nginx 등 
 총합 (Total) | - | ~1.5GB | 선택한 인스턴스 메모리인 4GB를 넘지 않음.
 
 - Spring + Next.js + DB + AI 서버가 동시에 실행 가능한 최소한의 사양
-  - 초기에는 사용자 수가 적어 충분할 것으로 예상 ([검증](##6.-부하-테스트))
+  - 초기에는 사용자 수가 적어 충분할 것으로 예상 ([검증](#6. 부하 테스트))
   - Java의 빌드는 메모리를 많이 사용하므로 로컬에서 빌드를 진행해야 함
 - 구성 요소: Next.js(SSG/ISR) + Spring Boot + FastAPI + DB(미정)
 - 네트워크: VPC 단일 퍼블릭 서브넷, Nginx 리버스 프록시
