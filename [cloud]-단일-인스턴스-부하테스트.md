@@ -10,11 +10,9 @@
     
 <img width="800" height="482" alt="스크린샷 2026-01-08 오전 2 11 32" src="https://github.com/user-attachments/assets/beb0c1f5-6e1d-45ee-a44a-71ef55987b24" />
 
-    - **CPU:** 2.0 vCPU (스레드 처리량 제한)
-        
-    - **Memory:** 4GB (Heap 및 Buffer Pool 제한)
-        
-    - **Swap:** 1GB (OOM 방지용 완충 메모리)
+    - CPU: 2.0 vCPU (스레드 처리량 제한)
+    - Memory: 4GB (Heap 및 Buffer Pool 제한)
+    - Swap: 1GB (OOM 방지용 완충 메모리)
         
 - **Target Components:**
     
@@ -24,7 +22,8 @@
         
     - `Next.js` (Frontend)
         
-    - `K6 Load Generator` (Container 내부 실행): 실제 운영 시 추가될 `FastAPI(AI)`와 `FE ISR`, `Nginx` 등의 리소스 오버헤드를 시뮬레이션하기 위해 부하 발생기를 동일 리소스 풀에서 구동하여 보수적인 테스트 환경을 구축함.
+    - `K6 Load Generator` (Container 내부 실행)
+        - 실제 운영 시 추가될 `FastAPI`와 `FE`의 ISR 서빙, `Nginx` 등의 리소스 오버헤드를 시뮬레이션하기 위해 부하 발생기를 동일 리소스 풀에서 구동하여 보수적인 테스트 환경을 구축함.
 
 ### 제약 사항 및 보정
 
@@ -41,43 +40,35 @@
 // Load Test Configuration
 
 export const options = {
-
 	stages: [
-
 	    { duration: '30s', target: 50 }, // Warm up
-
 	    { duration: '2m', target: 1000 }, // Normal Load
-
 	    { duration: '4m', target: 3000 }, // Peak
-
-		{ duration: '2m', target: 3000 }, // Endurance
-
-		{ duration: '1m', target: 0 }, // Cool down
-
+	    { duration: '2m', target: 3000 }, // Endurance
+	    { duration: '1m', target: 0 }, // Cool down
 	],
-
 	thresholds: {
-
 	http_req_duration: ['p(95)<300'],
-
 	http_req_failed: ['rate<0.01'],
-
 	},
-
 };
 ```
 
 ## 테스트 결과
-유후 상태
-<img width="1153" height="598" alt="스크린샷 2026-01-08 오전 10 41 50" src="https://github.com/user-attachments/assets/438409f7-556e-4fc0-8ac8-b4630b6611ce" />
 
-300명
+- 유후 상태
+<img width="1138" height="346" alt="스크린샷 2026-01-08 오전 2 15 10" src="https://github.com/user-attachments/assets/f08cb657-495f-42ba-a52f-947a0f623342" />
+
+- 300VUs 
 <img width="1177" height="675" alt="스크린샷 2026-01-08 오전 10 19 35" src="https://github.com/user-attachments/assets/0ea52d72-edf9-45d0-8559-08887b5957ab" />
-1000명
+
+- 1000VUs
 <img width="1175" height="676" alt="스크린샷 2026-01-08 오전 10 20 01" src="https://github.com/user-attachments/assets/08eb0719-6231-4eb0-a3eb-178a2ac2fa6b" />
-2000명
+
+- 2000VUs
 <img width="1175" height="676" alt="스크린샷 2026-01-08 오전 10 21 21" src="https://github.com/user-attachments/assets/b2485fae-29c1-43cf-a634-0fce1a0c001d" />
-3000명
+
+- 3000VUs
 <img width="1175" height="676" alt="스크린샷 2026-01-08 오전 10 17 40" src="https://github.com/user-attachments/assets/8f4b1652-d988-45a7-95a9-a3a6e4596d12" />
 
 
