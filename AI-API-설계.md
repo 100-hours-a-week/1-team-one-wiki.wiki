@@ -507,6 +507,9 @@ API 서버, LLM 서비스 등 주요 의존 서비스의 상태를 확인하기 
 --- 
 
 ## 전달 사항
+* 운동 데이터 동기화 API: 운동 데이터 긁어올 수 있는 api 필요함! (벡터DB용)
+* AI -> BE로 플랜 데이터 넣을 수 있는 api 필요함!
+
 BE에 추가로 저장해야 하는 운동 데이터
 ```
 "category": "varchar(50)", // 💡 neck | shoulder | wrist | lower_back
