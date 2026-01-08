@@ -37,7 +37,7 @@
 ### 다른 후보군
 비교 항목 | GitHub Actions | GitLab CI | Jenkins
 -- | -- | -- | --
-설정 복잡도 | 낮음 (YAML 기반, 직관적) | 중간 (YAML 기반) | 높음 (UI + Groovy/Pipeline)
+설정 복잡도 | 낮음 (YAML 기반) | 중간 (쉘 스크립트 기반) | 높음 (UI + Groovy/Pipeline)
 GitHub 통합 | 네이티브 통합 | Webhook 연동 필요 | Webhook/Plugin 연동 필요
 인프라 관리 | 완전 관리형 (Hosted Runner) | 자체 호스팅 또는 관리형 | 자체 서버 구축 및 관리 필요
 러닝 커브 | 낮음 | 중간 | 높음
