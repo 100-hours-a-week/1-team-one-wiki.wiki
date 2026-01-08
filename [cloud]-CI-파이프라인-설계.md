@@ -367,7 +367,7 @@ jobs:
 
 #### backend-ci.yml
 ```yaml
-name: Backend CI 2
+name: Backend CI
 
 on:
   pull_request:
@@ -424,7 +424,7 @@ jobs:
 ```
 #### backend-feat-ci.yml
 ```yaml
-name: Feature Branch CI 2
+name: Feature Branch CI
 
 on:
   push:
@@ -557,3 +557,4 @@ jobs:
 
 ---
 <br/>
+
