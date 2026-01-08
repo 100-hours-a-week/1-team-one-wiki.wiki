@@ -291,10 +291,11 @@ pm2 reload frontend
 
 # 7. 상태 및 로그 확인
 pm2 list
-pm2 logs frontend --lines 50
+pm2 logs frontend --lines 50 --nostream
 
 # 8. 헬스체크
 curl localhost:3000
+<ip>:3000번 브라우저 직접 확인
 ```
 **왜 Git Pull 방식?**
 - Next.js는 소스 코드 + 빌드 결과물 + 의존성이 모두 필요하여 Git으로 버전 관리하는 것이 자연스러움
