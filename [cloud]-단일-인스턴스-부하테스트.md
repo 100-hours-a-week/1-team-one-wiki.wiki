@@ -56,7 +56,7 @@ export const options = {
 
 ## 테스트 결과
 
-- 유후 상태
+#### 유휴 상태
 <img width="1138" height="346" alt="스크린샷 2026-01-08 오전 2 15 10" src="https://github.com/user-attachments/assets/f08cb657-495f-42ba-a52f-947a0f623342" />
 
 - CPU
@@ -68,7 +68,7 @@ export const options = {
   - DB: 428.4MB
   - FE: 26MB
 
-- 300VUs 
+#### 300VUs 
 <img width="1000" height="573" alt="스크린샷 2026-01-08 오전 10 19 35" src="https://github.com/user-attachments/assets/0ea52d72-edf9-45d0-8559-08887b5957ab" />
 
 - CPU
@@ -83,7 +83,7 @@ export const options = {
   - K6: 132.6MB
 
 
-- 1000VUs
+#### 1000VUs
 <img width="1000" height="575" alt="스크린샷 2026-01-08 오전 10 20 01" src="https://github.com/user-attachments/assets/08eb0719-6231-4eb0-a3eb-178a2ac2fa6b" />
 
 - CPU
@@ -97,7 +97,7 @@ export const options = {
   - FE: 28.16MB
   - K6: 300.8MB
 
-- 2000VUs
+#### 2000VUs
 <img width="1000" height="575" alt="스크린샷 2026-01-08 오전 10 21 21" src="https://github.com/user-attachments/assets/b2485fae-29c1-43cf-a634-0fce1a0c001d" />
 
 - CPU
@@ -111,7 +111,7 @@ export const options = {
   - FE: 28.17MB
   - K6: 600.3MB
 
-- 3000VUs
+#### 3000VUs
 <img width="1000" height="575" alt="스크린샷 2026-01-08 오전 10 17 40" src="https://github.com/user-attachments/assets/8f4b1652-d988-45a7-95a9-a3a6e4596d12" />
 
 - CPU
