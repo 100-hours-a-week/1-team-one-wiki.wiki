@@ -851,7 +851,9 @@ fi
 <br/>
 
 # 🖼️ 수작업 배포 아키텍처 다이어그램
-<img width="500" height="607.2" alt="연봉1조_빅뱅배포아키텍처 drawio (2)" src="https://github.com/user-attachments/assets/6093c42c-dd24-4bc7-b7da-f8fdcf5f9c7d" />
+<img width="500" height="607.2" alt="제목 없는 다이어그램 drawio" src="https://github.com/user-attachments/assets/aed2b71e-d5c0-44ff-9271-eeb34c4c616e" />
+
+
 
 ### 주요 구성 요소 (작성 전 예시)
 - **VPC**
