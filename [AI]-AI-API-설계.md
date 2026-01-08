@@ -1,6 +1,6 @@
 # AI API 설계 문서
 
-> 사용자 설문조사 확정 후 입력 스키마 작성 완료할 예정
+> 사용자 설문조사 확정 후 입력 스키마 작성 완료할 예정  
 > [Google Sheet](https://docs.google.com/spreadsheets/d/1r4NZmMe8KqGv96QwOdPSX44H5qY-w8YJR4NU99IVZCA/edit?gid=0#gid=0)
 
 | Version | Date | Changes |
