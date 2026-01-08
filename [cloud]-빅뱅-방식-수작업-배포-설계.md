@@ -340,7 +340,6 @@ SERVER_IP="<ip>"
 echo "프론트엔드 배포 시작"
 
 ssh -i $SSH_KEY $SERVER_USER@$SERVER_IP << 'EOF'
- 
     echo "1. 최신 코드 가져오기..."
     cd ~/frontend
     git pull origin main
@@ -354,16 +353,46 @@ ssh -i $SSH_KEY $SERVER_USER@$SERVER_IP << 'EOF'
     echo "4. PM2 무중단 재시작..."
     pm2 reload frontend
     
-    echo "5. 헬스체크..."
+    echo "5. 프로세스 시작 대기..."
     sleep 5
-    curl -fsS http://localhost:3000 >/dev/null || {
-        echo "헬스체크 실패! 롤백 필요"
-        exit 1
-    }
     
     echo "6. PM2 상태 확인..."
-    pm2 list
+    if pm2 list | grep -q "frontend.*online"; then
+        echo "프로세스 실행 중"
+        pm2 list | grep frontend
+    else
+        echo "프로세스 시작 실패!"
+        echo "로그 확인:"
+        pm2 logs frontend --lines 30 --nostream
+        exit 1
+    fi
+    
+    echo "7. 헬스체크..."
+    for i in {1..10}; do
+        if curl -fsS http://localhost:3000 > /dev/null 2>&1; then
+            echo "헬스체크 성공!"
+            break
+        else
+            if [ $i -eq 10 ]; then
+                echo "헬스체크 실패! (10회 시도)"
+                echo "최근 로그:"
+                pm2 logs frontend --lines 30 --nostream
+                exit 1
+            fi
+            echo "대기 중... ($i/10)"
+            sleep 2
+        fi
+    done
 EOF
+
+if [ $? -eq 0 ]; then
+    echo "프론트엔드 배포 성공!"
+    echo "접속 URL: http://$SERVER_IP:3000"
+    echo "배포 시간: $(date '+%Y-%m-%d %H:%M:%S')"
+else
+    echo "프론트엔드 배포 실패!"
+    exit 1
+fi
 
 echo "프론트엔드 배포 완료"
 ```
