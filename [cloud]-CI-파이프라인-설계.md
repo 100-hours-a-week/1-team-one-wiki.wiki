@@ -577,3 +577,42 @@ GitHub 기본 이메일 알림
 
 Discord Webhook 연동
 - 팀 협업 효율을 위해 Discord 채널에 실시간 알림 전송
+- 예시
+```yaml
+# CI 워크플로우 마지막에 추가
+- name: Discord Notification
+  if: always()
+  uses: sarisia/actions-status-discord@v1
+  with:
+    webhook: ${{ secrets.DISCORD_WEBHOOK }}
+    title: "CI Build - ${{ github.repository }}"
+    description: "Branch: ${{ github.ref }} | Status: ${{ job.status }}"
+    color: ${{ job.status == 'success' && '0x00ff00' || '0xff0000' }}
+```
+
+<br/>
+
+## 2. 향후 확장 계획
+### 2.1 CD(지속적 배포) 구축
+현재 단계: CI만 구축 (빌드 산출물은 GitHub Artifacts에 저장)
+확장 방향:
+- Phase 1: GitHub Artifacts 기반 자동 배포
+  - 같은 워크플로우 yaml 파일 내에 CD 부분 추가
+- 예시
+```yaml
+# PR 병합 시 CD 트리거
+deploy:
+  if: github.event.pull_request.merged == true
+  runs-on: ubuntu-latest
+  needs: ci
+  steps:
+    - name: Download Artifact
+      uses: actions/download-artifact@v4
+      
+    - name: Deploy to Server
+      run: |
+        scp -r artifacts/ user@server:/app/
+        ssh user@server "systemctl restart app"
+```
+- Phase 2: Docker 기반 컨테이너 배포
+  - Docker 이미지 빌드 → 빌드 산출물을 ECR/GCR과 같은 레지스트리 활용
