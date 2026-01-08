@@ -119,6 +119,10 @@
     {
       "question_content": "최근 1주일 동안, 전반적인 신체 피로감은 어느 정도였나요?",
       "selected_option": 4
+    },
+    {
+      "question_content": "최근 1주일 동안, 화면을 오래 본 후 눈의 피로감이나 시각적 불편함을 느낀 정도는 어느 정도였나요?",
+      "selected_option": 4
     }
   ]
 }
