@@ -779,21 +779,46 @@ SERVER_IP="<ip>"
 
 echo "백엔드 롤백"
 
-# 서버에서 사용 가능한 버전 목록 조회
-echo "사용 가능한 백엔드 버전:"
+# 현재 배포 버전 확인
+echo "현재 배포 버전:"
 ssh -i $SSH_KEY $SERVER_USER@$SERVER_IP << 'EOF'
-    ls -lt ~/backend/release/backend-*.jar | head -10 | nl
+    cd ~/backend
+    if [ -L backend.jar ]; then
+        CURRENT=$(readlink backend.jar)
+        echo "$CURRENT"
+    else
+        echo "심볼릭 링크 없음"
+    fi
 EOF
 
-read -p "롤백할 버전 번호 입력 (1=최신, 2=이전...): " VERSION_NUM
+# 사용 가능한 버전 목록 조회
+echo "사용 가능한 백엔드 버전 (최신 10개):"
+ssh -i $SSH_KEY $SERVER_USER@$SERVER_IP << 'EOF'
+    ls -lt ~/backend/release/backend-*.jar | head -10 | nl -v 1 -w 2 -s '. '
+EOF
 
+# 롤백할 버전 선택
+read -p "롤백할 버전 번호 입력 (1=최신): " VERSION_NUM
 if [ -z "$VERSION_NUM" ]; then
     echo "버전 번호를 입력하세요"
     exit 1
 fi
 
+# 숫자 확인
+if ! [[ "$VERSION_NUM" =~ ^[0-9]+$ ]]; then
+    echo "숫자만 입력하세요"
+    exit 1
+fi
+
+# 확인
+read -p "정말 버전 $VERSION_NUM으로 롤백하시겠습니까? (y/N): " CONFIRM
+if [ "$CONFIRM" != "y" ]; then
+    echo "롤백 취소됨"
+    exit 0
+fi
+
 # 롤백 실행
-echo "롤백 실행 중"
+echo "롤백 실행 중..."
 ssh -i $SSH_KEY $SERVER_USER@$SERVER_IP << EOF
     # 선택한 버전 찾기
     TARGET_JAR=\$(ls -t ~/backend/release/backend-*.jar | sed -n ${VERSION_NUM}p)
@@ -805,20 +830,75 @@ ssh -i $SSH_KEY $SERVER_USER@$SERVER_IP << EOF
     
     echo "롤백 대상: \$TARGET_JAR"
     
-    pkill -f 'backend.jar'
+    # 기존 프로세스 종료
+    echo "기존 프로세스 종료 중..."
+    pkill -f 'backend.jar' && echo "기존 프로세스 종료됨" || echo "기존 프로세스 없음"
     sleep 2
     
+    # 프로세스 종료 확인
+    if ps aux | grep 'backend.jar' | grep -v grep > /dev/null; then
+        echo "프로세스가 아직 실행 중, 강제 종료..."
+        pkill -9 -f 'backend.jar'
+        sleep 1
+    fi
+    
     # 심볼릭 링크 재생성
+    echo "심볼릭 링크 생성 중..."
     cd ~/backend
     ln -sf \$TARGET_JAR backend.jar
+    ls -lh backend.jar
     
-    nohup java -jar -Xmx512m ~/backend/backend.jar > ~/backend/backend.log 2>&1 &
+    # 새 JAR 실행
+    echo "새 JAR 실행 중..."
+    nohup java -jar ~/backend/backend.jar > ~/backend/backend.log 2>&1 &
     
-    sleep 3
-    curl -fsS http://localhost:8080/actuator/health >/dev/null
+    # 프로세스 시작 대기
+    echo "프로세스 시작 대기 (5초)..."
+    sleep 5
+    
+    # 프로세스 확인
+    echo "프로세스 확인 중..."
+    if ps aux | grep 'backend.jar' | grep -v grep > /dev/null; then
+        echo "프로세스 실행 중"
+        ps aux | grep 'backend.jar' | grep -v grep | awk '{print "PID: " \$2}'
+    else
+        echo "프로세스 시작 실패!"
+        echo "로그 확인:"
+        tail -20 ~/backend/backend.log
+        exit 1
+    fi
+    
+    # 헬스체크
+    echo "헬스체크 중..."
+    for i in {1..10}; do
+        if curl -fsS http://localhost:8080/actuator/health > /dev/null 2>&1; then
+            echo "헬스체크 성공!"
+            break
+        else
+            if [ \$i -eq 10 ]; then
+                echo "헬스체크 실패! (10회 시도)"
+                echo "최근 로그:"
+                tail -30 ~/backend/backend.log
+                exit 1
+            fi
+            echo "대기 중... (\$i/10)"
+            sleep 2
+        fi
+    done
+    
+    echo "롤백 완료!"
+    echo "롤백된 버전: \$TARGET_JAR"
+    echo "현재 실행: \$(readlink ~/backend/backend.jar)"
 EOF
 
-echo "롤백 완료"
+if [ $? -eq 0 ]; then
+    echo "백엔드 롤백 성공!"
+    echo "접속 URL: http://$SERVER_IP:8080"
+    echo "헬스체크: http://$SERVER_IP:8080/actuator/health"
+else
+    echo "백엔드 롤백 실패!"
+    exit 1
+fi
 ```
 
 <br/>
