@@ -102,8 +102,8 @@ PR/브랜치 연동 | 네이티브 지원 (Status Check) | Merge Request 연동 
 |------------|------|----------|----------------|----------|
 | **`main`** | 운영 배포 기준 브랜치<br/>(Production 환경) | - | - | `pull_request`<br/>(develop → main, hotfix → main ) |
 | **`develop`** | 개발 통합 및 QA 브랜치<br/>(개발/테스트 환경) | `main` | `main` | `pull_request`<br/>(feature → develop, hotfix → develop) |
-| **`feature/*`** | 기능 개발 브랜치<br/>예: `feature/user-auth` | `develop` | `develop` | - |
-| **`hotfix/*`** | 운영 긴급 버그 수정 브랜치<br/>예: `hotfix/login-bug` | `main` + `develop` | `main` | `push` |
+| **`feature/*`** | 기능 개발 브랜치<br/>예: `feature/user-auth` | `develop` | `develop` | `push` |
+| **`hotfix/*`** | 운영 긴급 버그 수정 브랜치<br/>예: `hotfix/login-bug` | `main` + `develop` | `main` | - |
 
 ### 1.4 PR 기반 워크플로우 채택 이유 
 본 프로젝트는 `push` 이벤트 대신 `pull_request` 이벤트만 사용하여 CI/CD를 트리거한다.
