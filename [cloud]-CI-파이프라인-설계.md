@@ -468,3 +468,92 @@ jobs:
 - 유닛 테스트(임시: Pytest) 및 통합 테스트에 관한 자세한 설정은 AI 파트 담당자와 협의 후 최종 완성 예정입니다.
 - Lint 도구: Flake8
   - 코드 스타일 가이드(PEP 8) 준수 여부, 논리적 오류, 복잡도 등을 검사합니다.
+
+#### 현재 빌드 과정(캐싱) 및 빌드 산출물이 없는 이유
+Python(FastAPI)은 인터프리터 언어로, Java나 Next.js와 달리 컴파일 및 빌드 과정이 불필요합니다. 소스코드(.py 파일)를 그대로 실행하므로, CI 단계에서 빌드 산출물이 생성되지 않습니다.
+- pip 캐싱만 사용: requirements.txt 캐싱
+- 빌드 캐시 불필요: 컴파일 단계가 없어 Frontend/Backend와 달리 추가 빌드 캐싱 미사용
+
+#### 향후 확장 계획
+Docker 컨테이너화 시에는 Dockerfile 기반 이미지 빌드 후 산출물을 저장하는 단계가 CI에 추가될 예정입니다.
+
+<br/>
+
+
+#### ai-ci.yml
+```yaml
+name: AI Server CI
+
+on:
+  pull_request:
+    types: [opened, synchronize]
+    branches: [dev, main]
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    steps:
+      # 1. 코드 체크아웃
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      # 2. Python 환경 설정 (캐싱 포함)
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip' # requirements.txt 기반 pip 캐싱
+
+       # 3. 의존성 설치
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+       # Phase 1: Lint (Flake8)
+      - name: Run Flake8
+        run: flake8 . --count --select=E9,F63,F7,F82 --show-source --statistics
+        continue-on-error: true
+
+      # Phase 2: Test (TODO: 테스트 전략 협의 후 활성화)
+      # - name: Run unit tests
+      #   run: pytest tests/ -v
+```
+#### ai-feat-ci.yml
+```yaml
+name: Feature Branch CI
+
+on:
+  push:
+    branches:
+      - 'feature/**'
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      # 1. 코드 체크아웃
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      # 2. Python 환경 설정 (캐싱 포함)
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+
+      # 3. 의존성 설치
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      # Lint (Flake8)
+      - name: Run Flake8
+        run: flake8 . --count --select=E9,F63,F7,F82 --show-source --statistics
+        continue-on-error: true
+```
+
+---
+<br/>
