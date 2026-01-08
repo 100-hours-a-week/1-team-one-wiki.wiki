@@ -103,7 +103,7 @@ PR/브랜치 연동 | 네이티브 지원 (Status Check) | Merge Request 연동 
 | **`main`** | 운영 배포 기준 브랜치<br/>(Production 환경) | - | - | `pull_request`<br/>(develop → main, hotfix → main ) |
 | **`develop`** | 개발 통합 및 QA 브랜치<br/>(개발/테스트 환경) | `main` | `main` | `pull_request`<br/>(feature → develop, hotfix → develop) |
 | **`feature/*`** | 기능 개발 브랜치<br/>예: `feature/user-auth` | `develop` | `develop` | - |
-| **`hotfix/*`** | 운영 긴급 버그 수정 브랜치<br/>예: `hotfix/login-bug` | `main` + `develop` | `main` | - |
+| **`hotfix/*`** | 운영 긴급 버그 수정 브랜치<br/>예: `hotfix/login-bug` | `main` + `develop` | `main` | `push` |
 
 ### 1.4 PR 기반 워크플로우 채택 이유 
 본 프로젝트는 `push` 이벤트 대신 `pull_request` 이벤트만 사용하여 CI/CD를 트리거한다.
@@ -137,33 +137,64 @@ jobs:
 | 아래 다이어그램은 PR 기반 CI 파이프라인의 전체 흐름을 나타냅니다.
 
 ### 2.2 파이프라인 개요
-CI 파이프라인은 코드 품질 검증과 통합 안정성 확보를 목적으로 하며, 배포를 위한 산출물 생성은 CD 단계에서 수행합니다.
+CI 파이프라인은 코드 품질 검증과 통합 안정성 확보를 목적으로 합니다. <br/>
+Lint → Build → Test → Artifact Upload 순서로 진행되며, 모든 단계 통과 시에만 PR 병합이 가능합니다. 
 
-1) Build
-  - 의존성 설치 및 빌드 수행
-  - 목적: 코드가 정상적으로 컴파일 및 빌드 가능한 상태인지 검증  
-2) Test
-  - 유닛 테스트 및 통합 테스트 실행
-3) Lint
-  - 코드 스타일 및 규칙 위반 여부 점검
-  - 코드 품질 일관성 유지 목적
+#### 1) Lint (코드 품질 검증)
+
+- 실행 시점: 가장 먼저 실행 (빠른 실패 전략)
+- 도구: ESLint (Next.js), Checkstyle (Spring Boot), Flake8 (FastAPI)
+- 목적: 코드 스타일 규칙 위반을 조기 발견하여 불필요한 빌드/테스트 방지
+- 실패 시: 즉시 파이프라인 중단, PR 병합 차단
+
+#### 2) Build (컴파일 및 산출물 생성)
+
+- 실행 시점: Lint 통과 후
+- 작업 내용:
+  - 의존성 설치 (npm ci, gradle build, pip install)
+  - 컴파일 및 빌드 검증
+  - 배포 가능한 산출물 생성
+- 목적: 코드가 정상적으로 빌드 가능한지 검증
+- 실패 시: 파이프라인 중단, PR 병합 차단
+
+#### 3) Test (기능 검증)
+- 실행 시점: Build 통과 후
+- 작업 내용:
+  - Unit Test 실행 (Jest, JUnit, Pytest)
+  - Integration Test 실행 (선택적)
+- 목적: 코드 변경이 기존 기능을 손상시키지 않는지 검증
+- 실패 시: 파이프라인 중단, 테스트 실패 원인 수정 필요, PR 병합 차단
+
+#### 4) Artifact Upload (산출물 저장)
+
+- 실행 시점: Test 통과 후
+- 작업 내용:
+  - GitHub Artifacts에 빌드 산출물 업로드
+- 목적: CD 단계에서 동일 산출물 재사용, 빌드 재현성 확보
+- 보관 기간: 90일 (GitHub 기본 정책)
+
+
+목적: 코드 변경이 기존 기능을 손상시키지 않는지 검증
+실패 시: 파이프라인 중단, 테스트 실패 원인 수정 필요
+
+<br/>
 
 ### 2.3 PR 발생 시 공통 CI 흐름
 - Trigger
   - `develop`, `main` 브랜치 대상으로 Pull Request 발생
   - 이벤트: `opened`, `synchronize`
 - 실행 단계
-  - Checkout → Dependency Install → Build → Test → Lint
+  - Checkout → Lint → Build → Test → Artifact Upload
 - 결과 처리 
   - CI 실패 시 PR 병합 차단 (Branch Protection Rule)
-  - CI 성공 시 병합 가능
+  - CI 성공 시 Artifacts 업로드 완료, 병합 가능 상태
 
 ### 2.4 브랜치별 CI 파이프라인 정의
 **develop 브랜치 파이프라인**
 항목 | 내용
 -- | --
 트리거 | Pull Request
-주요 단계 | Checkout → Install → Build → Test → Lint
+주요 단계 | Checkout → Lint → Build → Test → Artifact Upload
 목적 | 기능 통합 품질 점검 및 QA 환경 대응
 - 여러 feature 브랜치에서 병합되는 코드를 사전에 검증
 - 개발/테스트 환경 기준의 안정성 확보
@@ -174,7 +205,7 @@ CI 파이프라인은 코드 품질 검증과 통합 안정성 확보를 목적�
 항목 | 내용
 -- | --
 트리거 | Pull Request
-주요 단계 | Checkout → Install → Build → Test → Lint
+주요 단계 | Checkout → Lint → Build → Test → Artifact Upload
 목적 | 운영 환경 반영 전 최종 안정성 검증
 - `main` 브랜치는 **운영 배포 기준 브랜치**
 - PR 병합 전 모든 검증 단계를 통과해야 병합 가능
@@ -187,7 +218,7 @@ CI 파이프라인은 코드 품질 검증과 통합 안정성 확보를 목적�
 항목 | 내용
 -- | --
 트리거 | Push
-주요 단계 | Checkout → Install → Lint
+주요 단계 | Checkout → Lint (Lint만 실행)
 목적 | 개발 중 코드 스타일 오류 조기 발견
 
 ### 설계 의도
@@ -204,3 +235,6 @@ CI 파이프라인은 코드 품질 검증과 통합 안정성 확보를 목적�
     - 동일 기능에 대해 `feature → develop` PR을 추가로 생성하지 않습니다.
     - 이는 QA 범위 혼선 및 롤백 복잡도 증가를 방지하기 위함입니다.
 - 모든 운영 배포는 **main 브랜치 PR 병합을 통해서만 수행**됩니다.
+
+## 3. CI 각 파트별 YAML 파일
+
