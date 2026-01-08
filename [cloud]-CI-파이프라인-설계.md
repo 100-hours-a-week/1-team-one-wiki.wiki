@@ -227,7 +227,8 @@ Lint → Build → Test → Artifact Upload 순서로 진행되며, 모든 단�
 - PR 기반 CI 흐름을 방해하지 않도록 최소한의 단계만 실행
 
 > ⚠ feature 브랜치의 Push 기반 CI는 예외적인 개발 편의 기능이며,   
-> 실질적인 품질 검증은 반드시 PR 기반 CI에서 수행됩니다.
+> 실질적인 품질 검증은 반드시 PR 기반 CI에서 수행됩니다. <br/>
+> 개발자가 push 전 로컬 검증(Lint, Test) 습관이 정착되면 feature CI는 제거할 수 있습니다.
 
 ### 2.5 운영 시 유의사항
 - 본 CI 구조는 **각 파트 1인 개발 체제**에 맞춰 단순화된 설계입니다.
@@ -237,4 +238,104 @@ Lint → Build → Test → Artifact Upload 순서로 진행되며, 모든 단�
 - 모든 운영 배포는 **main 브랜치 PR 병합을 통해서만 수행**됩니다.
 
 ## 3. CI 각 파트별 YAML 파일
+### 3.1 Frontend
+- 향후 CI-CD 파일 통합을 고려해 push 기반의 feature ci는 별도 파일로 분리했습니다.
+- 유닛 테스트(임시: Jest) 및 통합 테스트(혹은 E2E)에 관한 자세한 설정은 프론트엔드 파트 담당자와 협의 후 최종 완성 예정입니다.
 
+#### frontend-ci.yml
+```yaml
+name: Frontend CI
+
+on: 
+  pull_request:
+    types: [opened, synchronize]
+    branches: [dev, main]
+
+jobs:
+  ci: # PR 대상: Full CI (Lint → Build → Test → Artifact)
+    runs-on: ubuntu-latest
+    steps:
+      # 1. 코드 체크아웃
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      # 2. Node.js 환경 설정 (캐싱 포함)
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: '20'
+          cache: 'npm' # node_modules 캐싱
+
+      # 3. 의존성 설치
+      - name: Install dependencies
+        run: npm ci 
+
+      # 4. Next.js 빌드 캐시 복원
+      - name: Restore Next.js build cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            .next/cache
+          key: ${{ runner.os }}-nextjs-${{ hashFiles('package-lock.json') }}-${{ hashFiles('src/**.[jt]s', 'src/**.[jt]sx') }}
+          restore-keys: |
+            ${{ runner.os }}-nextjs-${{ hashFiles('package-lock.json') }}-
+            ${{ runner.os }}-nextjs-
+
+      # Phase 1: Lint (점진적 개선 방식 - max warnings를 줄여 나간다.)
+      # 외부 라이브러리, 테스트 파일 등은 .eslintrc.js에서 추가 설정
+      - name: Run ESLint
+        run: npm run lint -- --max-warnings 100 # Next.js 내장 ESLint 설정 사용
+
+      # Phase 2: Build
+      - name: Build Next.js application
+        run: npm run build
+
+      # Phase 3: Test
+      - name: Run unit tests
+        run: npm test -- --passWithNoTests
+      
+      # Phase 4: Artifact Upload
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-${{ github.sha }}
+          path: |
+            .next/standalone
+            .next/static
+            public
+          retention-days: 90
+          compression-level: 6
+```
+#### frontend-feat-ci.yml
+```yaml
+name: Feature Branch CI
+
+on:
+  push:
+    branches:
+      - 'feature/**'
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      # 1. 코드 체크아웃
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      # 2. Node.js 환경 설정 (캐싱 포함)
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      # 3. 의존성 설치
+      - name: Install dependencies
+        run: npm ci
+
+      # Phase 1: Lint (점진적 개선 방식 - max warnings를 줄여 나간다.)
+      # 외부 라이브러리, 테스트 파일 등은 .eslintrc.js에서 추가 설정
+      - name: Run ESLint
+        run: npm run lint -- --max-warnings 100
+```
