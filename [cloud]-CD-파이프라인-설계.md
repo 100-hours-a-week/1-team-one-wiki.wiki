@@ -27,3 +27,28 @@
 <br/>
 
 ## 2. CD 도구 선택 및 이유
+### 최종 선정 도구 - GitHub Actions
+### 2.1 선정 이유
+- **CI와 통합 운영**: 이미 구축된 GitHub Actions CI와 동일 플랫폼 사용으로 별도 설정 불필요
+- **단일 워크플로우 관리**: CI/CD를 하나의 YAML 파일에서 관리하여 유지보수 용이
+- **조건부 실행 지원**: PR 병합 시에만 CD 트리거 등 세밀한 제어 가능
+- **Secrets 관리**: SSH 키, API 토큰 등을 GitHub Settings에서 안전하게 저장 및 사용
+- **Artifact 연동**: CI에서 생성한 빌드 산출물을 CD에서 즉시 활용 (외부 저장소 없이 GitHub Actions Artifact 활용)
+
+### 2.2 기타 CD 도구 간단 비교
+
+도구 | 장점 | 단점 | 서비스 적합도
+-- | -- | -- | --
+Jenkins | 자유도, 확장성, 플러그인 풍부 | 별도 서버 설치/관리 필요, 복잡 | 현재 단일 서버 환경에는 과도함
+GitLab CI/CD | GitLab과 통합 우수 | 이미 GitHub 사용 중, 플랫폼 변경 부담 | GitHub 기반 프로젝트에 부적합
+ArgoCD | GitOps + Kubernetes 연동 우수 | K8s 필요, 러닝커브 있음 | 현재 Kubernetes 미사용
+
+### 2.3 향후 확장 계획 (CD 도구)
+현재는 단일 서버 기반 Big Bang 배포 환경으로, GitHub Actions 기반 CD가 가장 효율적인 선택
+향후 서비스 규모 확장 및 Kubernetes 도입 시:
+- Jenkins: 복잡한 멀티 파이프라인, 커스텀 배포 로직이 필요한 경우 검토
+- ArgoCD: Kubernetes 환경에서 GitOps 기반 선언적 배포가 필요한 경우 도입 고려
+
+<br/>
+
+## 3. CD 도입 후 기대 효과
