@@ -449,3 +449,11 @@ jobs:
         run: ./gradlew checkstyleMain checkstyleTest
         continue-on-error: true  # 초기엔 경고만 (점진적 개선)
 ```
+
+<br/>
+
+### 3.3 AI 
+- 향후 CI-CD 파일 통합을 고려해 push 기반의 feature ci는 별도 파일로 분리했습니다.
+- 유닛 테스트(임시: Pytest) 및 통합 테스트에 관한 자세한 설정은 AI 파트 담당자와 협의 후 최종 완성 예정입니다.
+- Lint 도구: Flake8
+  - 코드 스타일 가이드(PEP 8) 준수 여부, 논리적 오류, 복잡도 등을 검사합니다.
