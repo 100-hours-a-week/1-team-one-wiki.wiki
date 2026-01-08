@@ -271,6 +271,9 @@ AI Server | 약 3~5분 | 약 1~3분 (Uvicorn 재기동)
 ## 📝 개별 서비스 배포 명령어 및 배포 스크립트
 ### Frontend (Next.js + SSG/ISR)
 ```bash
+# 사전 조건: 
+# Node, PM2, Git은 미리 설치되어 있어야 한다.
+
 # 1. GCE 접속
 ssh -i ~/.ssh/gcp-key user@<ip>
 
