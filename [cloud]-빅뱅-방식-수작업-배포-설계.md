@@ -245,9 +245,7 @@ AI Server | 약 3~5분 | 약 1~3분 (Uvicorn 재기동)
     │   ├── deploy-frontend.sh   # 프론트엔드 배포 스크립트
     │   ├── deploy-backend.sh    # 백엔드 배포 스크립트
     │   ├── deploy-ai.sh         # AI 서버 배포 스크립트
-    │   ├── rollback-frontend.sh # 프론트엔드 롤백 스크립트 
-    │   ├── rollback-backend.sh  # 백엔드 롤백 스크립트 
-    │   └── rollback-ai.sh       # AI 서버 롤백 스크립트 
+    │   └── rollback-backend.sh  # 백엔드 롤백 스크립트 
     └── README.md                # 배포 가이드
 ```
 #### 📁 디렉토리 구조 (GCE 인스턴스)
