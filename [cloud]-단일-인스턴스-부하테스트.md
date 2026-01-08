@@ -60,16 +60,16 @@ export const options = {
 <img width="1138" height="346" alt="스크린샷 2026-01-08 오전 2 15 10" src="https://github.com/user-attachments/assets/f08cb657-495f-42ba-a52f-947a0f623342" />
 
 - 300VUs 
-<img width="1177" height="675" alt="스크린샷 2026-01-08 오전 10 19 35" src="https://github.com/user-attachments/assets/0ea52d72-edf9-45d0-8559-08887b5957ab" />
+<img width="1000" height="573" alt="스크린샷 2026-01-08 오전 10 19 35" src="https://github.com/user-attachments/assets/0ea52d72-edf9-45d0-8559-08887b5957ab" />
 
 - 1000VUs
-<img width="1175" height="676" alt="스크린샷 2026-01-08 오전 10 20 01" src="https://github.com/user-attachments/assets/08eb0719-6231-4eb0-a3eb-178a2ac2fa6b" />
+<img width="1000" height="575" alt="스크린샷 2026-01-08 오전 10 20 01" src="https://github.com/user-attachments/assets/08eb0719-6231-4eb0-a3eb-178a2ac2fa6b" />
 
 - 2000VUs
-<img width="1175" height="676" alt="스크린샷 2026-01-08 오전 10 21 21" src="https://github.com/user-attachments/assets/b2485fae-29c1-43cf-a634-0fce1a0c001d" />
+<img width="1000" height="575" alt="스크린샷 2026-01-08 오전 10 21 21" src="https://github.com/user-attachments/assets/b2485fae-29c1-43cf-a634-0fce1a0c001d" />
 
 - 3000VUs
-<img width="1175" height="676" alt="스크린샷 2026-01-08 오전 10 17 40" src="https://github.com/user-attachments/assets/8f4b1652-d988-45a7-95a9-a3a6e4596d12" />
+<img width="1000" height="575" alt="스크린샷 2026-01-08 오전 10 17 40" src="https://github.com/user-attachments/assets/8f4b1652-d988-45a7-95a9-a3a6e4596d12" />
 
 
 ## 테스트 결과 분석
