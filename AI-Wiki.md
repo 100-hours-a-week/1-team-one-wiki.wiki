@@ -7,7 +7,7 @@
 * Exportation: TF.js, ONNX
 
 
-### 1. [[API 설계 | AI-API-설계]]
+### 1. [[API 설계 | [AI]-AI-API-설계]]
 * AI 기반 운동 플랜 추천 기능을 호출하기 위한 엔드포인트 정의
 * 입출력 데이터 형식과 구조 정의
 * Status별 오류 원인 명세
