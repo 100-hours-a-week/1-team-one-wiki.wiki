@@ -136,7 +136,8 @@ jobs:
 ## 2. CI 파이프라인 흐름 및 실행 정책
 ### 2.1 CI 파이프라인 다이어그램
 - 아래 다이어그램은 PR 기반 CI 파이프라인의 전체 흐름을 나타냅니다.
-<img width="800" height="300" alt="image" src="https://github.com/user-attachments/assets/b569c712-3561-47ba-a60b-293de78ae891" />
+<img width="842" height="378" alt="배포 프로세스 다이어그램 drawio" src="https://github.com/user-attachments/assets/7780e39b-92a3-4899-bcb7-8bcd834e54be" />
+
 
 
 ### 2.2 파이프라인 개요
