@@ -59,18 +59,71 @@ export const options = {
 - 유후 상태
 <img width="1138" height="346" alt="스크린샷 2026-01-08 오전 2 15 10" src="https://github.com/user-attachments/assets/f08cb657-495f-42ba-a52f-947a0f623342" />
 
+- CPU
+  - BE: 0.22%
+  - DB: 0.52%
+  - FE: 0.00%
+- Memory
+  - BE: 398.3MB
+  - DB: 428.4MB
+  - FE: 26MB
+
 - 300VUs 
 <img width="1000" height="573" alt="스크린샷 2026-01-08 오전 10 19 35" src="https://github.com/user-attachments/assets/0ea52d72-edf9-45d0-8559-08887b5957ab" />
+
+- CPU
+  - BE: 20.88%
+  - DB: 8.22%
+  - FE: 0.00%
+  - K6: 4.77%
+- Memory
+  - BE: 448.5MB
+  - DB: 446.3MB
+  - FE: 28MB
+  - K6: 132.6MB
+
 
 - 1000VUs
 <img width="1000" height="575" alt="스크린샷 2026-01-08 오전 10 20 01" src="https://github.com/user-attachments/assets/08eb0719-6231-4eb0-a3eb-178a2ac2fa6b" />
 
+- CPU
+  - BE: 42.49%
+  - DB: 19.51%
+  - FE: 0.00%
+  - K6: 20.47%
+- Memory
+  - BE: 493.3MB
+  - DB: 447.2MB
+  - FE: 28.16MB
+  - K6: 300.8MB
+
 - 2000VUs
 <img width="1000" height="575" alt="스크린샷 2026-01-08 오전 10 21 21" src="https://github.com/user-attachments/assets/b2485fae-29c1-43cf-a634-0fce1a0c001d" />
+
+- CPU
+  - BE: 70.99%
+  - DB: 32.45%
+  - FE: 0.00%
+  - K6: 15.22%
+- Memory
+  - BE: 551MB
+  - DB: 447.2MB
+  - FE: 28.17MB
+  - K6: 600.3MB
 
 - 3000VUs
 <img width="1000" height="575" alt="스크린샷 2026-01-08 오전 10 17 40" src="https://github.com/user-attachments/assets/8f4b1652-d988-45a7-95a9-a3a6e4596d12" />
 
+- CPU
+  - BE: 90.18%
+  - DB: 447.44%
+  - FE: 0.00%
+  - K6: 21.99%
+- Memory
+  - BE: 663.7MB
+  - DB: 447.2MB
+  - FE: 28.18MB
+  - K6: 959MB
 
 ## 테스트 결과 분석
 
