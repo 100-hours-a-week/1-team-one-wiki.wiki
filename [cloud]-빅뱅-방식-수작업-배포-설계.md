@@ -82,14 +82,14 @@ Network | 인스턴스 간 통신 | 여유분 반영 | $0.50
 ## 4. GCP 기반 단일 인스턴스 구성
 - Compute Engine: e2-medium (vCPU 2개, 메모리 4GiB)
 
-서비스 구성요소 | 기술 스택 | 유휴 상태 | 부하 상태 | 비고
+서비스 구성요소 | 기술 스택 | 유휴 상태 메모리 사용량 | 비고
 -- | -- | -- | -- | --
-Backend | Spring Boot | 350MB ~ 500MB | 800MB ~ 1GB+ | JVM 메모리 제한 설정 가능.
-Frontend | Next.js (SSG/ISR) | 150MB ~ 250MB | 300MB ~ 600MB | 트래픽 증가 시 Node.js 힙 메모리 증가.
-AI Server | FastAPI (Python) | 40MB ~ 60MB | 80MB ~ 150MB | LLM 모델은 별도의 GPU 인스턴스로 서빙.
-Database | MySQL | 300MB ~ 400MB | 500MB ~ 800MB | OS 캐시를 제외한 순수 프로세스 메모리.
-System/Etc | Ubuntu + Nginx | 300MB ~ 400MB | 400MB ~ 500MB | OS 커널, SSH, 로깅, Nginx 등 기본 점유.
-총합 (Total) | - | ~1.5GB | ~2GB ~ 3GB+ | 선택한 인스턴스 메모리인 4GB를 넘지 않음.
+Backend | Spring Boot | 350MB ~ 500MB | JVM 메모리 제한 설정 가능.
+Frontend | Next.js (SSG/ISR) | 150MB ~ 250MB | 트래픽 증가 시 Node.js 힙 메모리 증가.
+AI Server | FastAPI (Python) | 40MB ~ 60MB | LLM 모델은 별도의 GPU 인스턴스로 서빙.
+Database | MySQL | 300MB ~ 400MB | OS 캐시를 제외한 순수 프로세스 메모리.
+System/Etc | Ubuntu + Nginx | 300MB ~ 400MB | OS 커널, SSH, 로깅, Nginx 등 기본 점유.
+총합 (Total) | - | ~1.5GB | 선택한 인스턴스 메모리인 4GB를 넘지 않음.
 - Spring + Next.js + DB + AI 서버가 동시에 실행 가능한 최소한의 사양
   - 초기에는 사용자 수가 적어 충분할 것으로 예상(모니터링 이후 e2-standard-2(vCPU2, 메모리 8GiB) 업그레이드)
   - Java의 빌드는 메모리를 많이 사용하므로 로컬에서 빌드를 진행해야 함
