@@ -558,3 +558,22 @@ jobs:
 ---
 <br/>
 
+# CI 결과 활용 방안 및 추가 확장 계획
+## 1. CI 결과 활용 방안
+### 1.1 PR 병합 제어 (Branch Protection Rules)
+설정 방법:
+- GitHub Repository → Settings → Branches
+- Branch protection rules 추가 (develop, main 각각 설정)
+- Require status checks to pass before merging 체크
+- Status checks 선택: ci (각 파트의 CI 워크플로우)
+효과:
+CI 실패 시 "Merge" 버튼 자동 비활성화로 불안정한 코드 병합 차단
+모든 검증 단계(Lint, Build, Test) 통과 후에만 병합 가능
+
+### 1.2 알림 연동
+GitHub 기본 이메일 알림
+- 설정: Settings → Notifications → Actions
+- 효과: CI 실패 시 담당자에게 이메일 자동 발송 (별도 설정 불필요)
+
+Discord Webhook 연동
+- 팀 협업 효율을 위해 Discord 채널에 실시간 알림 전송
