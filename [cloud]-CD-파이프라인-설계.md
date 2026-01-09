@@ -487,7 +487,18 @@ jobs:
             else
               echo "No old releases to clean up"
             fi
-      # 9. 디스코드 알림 추가 예정
+      
+      # 9. Discord 알림 추가 예정 (성공/실패 모두 알림 + 커밋) - 아직 테스트 전
+      # - name: Notify Discord
+      #  if: always()
+      #  env:
+      #    DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+      #    STATUS: ${{ steps.healthcheck.outcome }} # success | failure | cancelled | skipped
+      #  run: |
+      #    curl -s -X POST -H "Content-Type: application/json" \
+      #      -d "{\"content\":\"Backend deploy ${STATUS} | commit: ${{ github.sha }}\"}" \
+      #      "$DISCORD_WEBHOOK_URL"
+
 ```
 
 ## 6. 롤백 및 장애 대응 전략
