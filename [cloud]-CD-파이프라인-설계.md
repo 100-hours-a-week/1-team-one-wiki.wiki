@@ -245,7 +245,7 @@ Docker 미사용 환경(Java 기준 JAR/Static Files 직접 배포)에 맞춘 �
 
 ### 백엔드 ci-cd.yml 파일 구성 예시
 ```yaml
-name: Backend CI/CD 3
+name: Backend CI/CD 
 
 on:
   pull_request:
@@ -298,7 +298,7 @@ jobs:
         with:
           name: backend-${{ github.sha }}
           path: build/libs/*.jar
-          retention-days: 30
+          retention-days: 14
           compression-level: 0  # JAR는 이미 압축됨
 
   cd:
