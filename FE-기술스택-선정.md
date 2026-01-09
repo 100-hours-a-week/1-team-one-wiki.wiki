@@ -234,23 +234,49 @@
 
 ## 7-1. 우리가 원하는 “Next 사용 방식”
 
-- Next의 모든 기능을 쓰는 게 목적이 아니다.
-- **공개 유입면(커뮤니티/랜딩/리더보드 공개)** 에서 SSG/ISR을 안정적으로 쓰고,
-- **개인화/실시간/MediaPipe** 는 CSR로 명확히 분리하는 것이 목표다.
+- Next.js의 모든 기능을 최대한 활용하는 것이 목표가 아니다.
+- 우리에게 중요한 것은 **공개 유입면의 SEO/속도/안정성**과 **개인화 기능의 개발·운영 투명성**을 동시에 잡는 것이다.
+- 따라서 렌더링 전략을 아래처럼 **명확히 분리**한다.
+    - **공개 유입면(커뮤니티 / 랜딩 / 공개 리더보드)**: SSG/ISR 중심으로 “정적에 가까운 페이지”를 안정적으로 제공한다.
+    - **개인화/실시간/MediaPipe(웹캠·동작 인식)**: CSR로 명확히 분리해, 상태·이벤트·실시간성을 “클라이언트 앱”으로 다룬다.
+
+---
 
 ## 7-2. Page Router를 선택한 이유
 
-- **우리 렌더링 전략의 중심이 RSC/App Router가 아니다.**
-    - App Router는 RSC/스트리밍/서스펜스 등 새로운 모델이 얽어 들어가며,
-    - 필요하지 않은 복잡도가 운영/디버깅 리스크로 바뀔 수 있다.
-- **SEO/메타데이터 통제 측면**
-    - App Router에서 “메타데이터 스트리밍 방식으로 SEO 훼손 가능” 우려가 있었고,
-    - Page Router는 `next/head` 기반의 명시적 head 렌더링으로 운영 예측 가능성이 더 높다.
-- **운영 안정성/생태계**
-    - Page Router는 상대적으로 “검증된 패턴”과 레퍼런스가 많고,
-    - 우리가 쓰려는 SSG/ISR + CSR 병행 모델을 구현하기에 더 단순하다.
+| 항목 | Page Router | App Router |
+| --- | --- | --- |
+| 우리 목표 적합성 | **SSG/ISR(공개) + CSR(개인화)** 분리가 단순 | RSC/경계 규칙이 들어와 설계가 끌릴 수 있음 |
+| 동적 기능 개발(실시간/MediaPipe) | CSR 앱처럼 명확히 구성 쉬움 | `use client` 경계로 구조가 쪼개질 수 있음 |
+| 디버깅/운영 투명성 | 요청 흐름/렌더링 책임이 비교적 명확 | 렌더/패칭/캐싱 레이어가 겹쳐 추적 난이도 상승 가능 |
+| 팀 레퍼런스/검증 | 오래 축적된 레퍼런스 많음 | 신모델 학습/운영 관성이 필요 |
+| 결론 | **안정적으로 리스크 제한** | 우리 케이스에선 복잡도가 이득보다 커질 가능성 |
 
-결론: **Next.js는 쓰되, Page Router로 운영 리스크를 제한한다.**
+### 1) 우리 렌더링 전략의 중심이 RSC/App Router가 아니다
+
+- App Router는 RSC/스트리밍/Suspense 등 **새 모델이 기본 전제**로 들어가며, 프로젝트가 그 방향으로 크지 않더라도 **규칙과 경계(‘use client’)가 설계를 끌고 가는** 경향이 있다.
+- 우리 서비스는 **동적 상호작용(실시간·개인화·MediaPipe)** 비중이 크기 때문에, App Router에서 흔히 발생하는
+    - “데이터는 서버, UI는 클라”로 **구조가 쪼개짐**
+    - 컴포넌트 경계 때문에 **파일/레이어가 늘어남**
+    - 디버깅 시 “어디에서 렌더링되고, 왜 다시 fetch 됐는지”가 **추적이 어려움**
+        
+        같은 복잡도가 **운영/디버깅 리스크**로 바뀔 가능성이 높다.
+        
+- 반면 Page Router는 `getStaticProps/getServerSideProps`로 **페이지 단위에서 데이터/렌더링 책임을 정리**하기 쉬워,
+    
+    우리가 원하는 “SSG/ISR + CSR 분리” 모델을 **가장 단순한 형태로 구현**할 수 있다.
+    
+
+### 2) 운영 안정성과 레퍼런스 측면에서 더 유리하다
+
+- Page Router는 상대적으로 **검증된 패턴과 레퍼런스가 많고**, 팀 내 합의/온보딩/장애 대응 시 의사결정이 빠르다.
+- 즉, 현재 팀 구성과 목표(운영 리스크 제한, 투명한 디버깅)에선 Page Router가 더 안전한 선택이다.
+
+### 결론
+
+- App Router는 **정적/콘텐츠 중심 페이지**에서 장점이 크지만, **동적 앱 성격이 강할수록** 그 추상화와 규칙이 개발 흐름을 방해할 수 있다.
+- 우리 프로젝트는 동적 기능이 중심이며, 공개 유입면만 SSG/ISR로 가져가면 목표를 달성할 수 있다.
+- 결론적으로 **Next.js는 사용하되, Page Router로 운영 리스크를 제한한다.**
 
 ---
 
@@ -264,25 +290,74 @@
 
 ---
 
-# 9) 번들러(Turbopack) 결정
+# 9) 모듈 번들러(Turbopack) 결정
 
-## 9-1. Turbopack 우려
+모듈 번들러 : 여러 파일로 쪼개진 “모듈” 코드(JS/TS, CSS, 이미지 등)를 브라우저가 빠르고 안전하게 실행할 수 있는 형태로 묶고(번들링) 정리해주는 빌드 도구
 
-- 에러 코드가 불친절/소스맵 관련 혼란
-- 특정 환경에서 느리다는 의견
-- 모노레포에서 루트 밖 resolve 제약
-- 호환성 문제 다수 발생
+next.js 16 의 기본 번들러는 turbopack (dev, build)
+
+| 항목 | Turbopack (Next 기본) | Webpack (전통/생태계 최강) |
+| --- | --- | --- |
+| 기본 철학 | **증분(incremental) 계산 + 함수 단위 캐시 + 병렬화**로 “바뀐 만큼만” 다시 계산 | 범용 모듈 번들러. **플러그인/로더**로 거의 모든 빌드 파이프라인 구현 가능 |
+| dev 번들링 방식 | **Lazy bundling**: dev 서버가 “요청된 것만” 번들링해서 초기 비용/메모리 줄이려는 구조 ([Next.js](https://nextjs.org/docs/app/api-reference/turbopack)) | 보통 더 넓은 범위를 그래프로 잡고(설정에 따라 다름), HMR로 부분 반영 |
+| 멀티 환경(클라/서버) 관리 | **Unified graph**: 클라/서버 등 여러 출력 환경을 단일 그래프로 관리 ([Next.js](https://nextjs.org/docs/app/api-reference/turbopack)) | 멀티 컴파일/설정 분리/플러그인으로 “이어 붙이는” 방식이 흔함 |
+| 캐시 | Turbopack도 파일시스템 캐시 제공(Next 16에서 dev는 기본 on, build는 opt-in) ([Next.js](https://nextjs.org/docs/app/api-reference/turbopack)) | Webpack 5는 **persistent caching**을 핵심 방향 중 하나로 강조 ([webpack](https://webpack.js.org/blog/2020-10-10-webpack-5-release/)) |
+| 호환성/생태계 | Next 내장 최적화 강점. 다만 Webpack loader/플러그인 100% 호환은 아님(제약 존재) ([Next.js](https://nextjs.org/docs/app/api-reference/turbopack)) | 생태계/레거시/도구 호환이 매우 넓음. 대신 설정/플러그인 비용이 커질 수 있음 ([webpack](https://webpack.js.org/guides/build-performance/)) |
+| 모노레포/링크 패키지 | **프로젝트 루트 밖 resolve 제한**이 기본(설정으로 root 확장 필요) ([Next.js](https://nextjs.org/docs/app/api-reference/turbopack)) | symlink/resolve 튜닝 포인트가 많고(`resolve.symlinks` 등) 프로젝트별 튜닝이 일반적 ([webpack](https://webpack.js.org/guides/build-performance/)) |
+| 디버깅(스택/소스맵) | 개선 중이지만, 조합에 따라 소스맵/오버레이 체감 이슈가 보고되는 편 | 비교적 익숙하고 툴링/가이드가 풍부 |
+| Next에서의 상태 | Next 16에서 dev+build 모두 **기본 번들러**. 필요하면 `--webpack`로 opt-out 가능 ([Next.js](https://nextjs.org/blog/next-16)) | opt-out 경로로 유지 가능(`next dev --webpack`, `next build --webpack`) ([Next.js](https://nextjs.org/docs/app/api-reference/turbopack)) |
+
+## 9-1. Turbopack
+
+장점
+
+- 바뀐 것만 재계산 + 필요한 라우트만 번들링하여 빠른 빌드 속도
+- next.js 최적화
+
+단점
+
+- 디버깅 품질(에러/소스맵) 리스크: dev에서도 발생 가능
+    - Turbopack 관련 이슈로 에러 오버레이가 실제 소스 파일이 아니라 `.next/chunks` 등 컴파일 결과 파일명을 보여준다(소스맵 미적용 체감)는 버그 리포트가 존재한다.
+    - Turbopack dev에서 **“Failed to get source map: Unknown url scheme”** 같은 소스맵 경고가 다량 발생하는 사례가 공유되어 있다.
+    - 따라서 “소스맵 혼란은 build뿐 아니라 dev에서도 생길 수 있다”는 가정은 타당하며, 디버깅 효율(원인 추적 속도)에 직접 영향을 준다.
+- 특정 환경에서 느려질 수 있음(개발 생산성 역효과 가능)
+    - Turbopack dev에서 **페이지 컴파일이 25초 수준으로 과도하게 느리다**는 사용자 보고가 존재한다.
+    - Turbopack은 dev 가속이 목표이지만, 실제로는 **환경/프로젝트 조합에 따라 성능 회귀 또는 병목**이 발생할 수 있어, “속도 때문에 dev를 Turbopack으로 고정”이 항상 정답은 아니다.
+- 모노레포에서 루트 밖 resolve 제약은 ‘설계상 기본값’
+    - Turbopack은 기본적으로 **프로젝트 루트 밖 파일을 resolve하지 않으며**, 그 이유(캐시 검증·FS watching 오버헤드 감소 등)가 공식 문서에 명시되어 있다.
+    - 모노레포에서 로컬 패키지/링크 패키지를 다루려면 **root 확장 등 추가 설정/구조 설계가 필요**해진다.
+- 현재 스택에서 커스텀 설정 다수 필요
+    - 모노레포에서 로컬 패키지를 Next가 처리하려면 `transpilePackages` 같은 설정이 흔히 필요하다(공식 기능).
+    - PWA/MediaPipe는 **정적 자산 경로·캐시 정책·WASM/모델 로딩** 등 “번들 산출물/경로/캐시”에 민감
 
 ## 9-2. 결론
 
-- **Turbopack은 개발 모드에서, webpack 은 배포 환경에서 사용한다.**
-    - 즉, “turbopack으로 탈출”의 의미는 “turbo를 피한다(=turbo dev/빌드 경로를 안 쓴다)”로 정리한다.
+- **dev: Webpack / build: Webpack**
+    - dev와 build 번들러가 다르면 **재현성(동일한 조건에서의 디버깅) 비용**이 커질 가능성이 높다.
+- **(탈출구) 문제 없을 때만 dev: Turbopack 옵션으로 제공**
+    - 현재 pwa, 모노레포, mediapipe 의 정적 리소스 부분에서 터보팩의 속도 효과를 못느낄 가능성이 크다.
+    - 모노레포 설정, pwa 캐시 규칙, mediapipe 의 정적 리소스 부분에서 문제가 발생할 수 있음을 인지하고, 이외의 작업에서는 개발 생산성을 위해 터보팩을 사용하도록 한다.
+
+# 10) 컴파일 / 트랜스파일
+
+next.js 16 의 기본 컴파일러는 SWC 이지만, 사전에 호환 관련 문제가 있는지 검토해보도록 한다. 
+
+| 항목 | SWC | Babel |
+| --- | --- | --- |
+| 목적/성격 | Rust 기반 JS/TS 변환 + (도구에 따라) 최소화까지 담당 | JS/TS 변환에 특화, 플러그인 생태계가 매우 큼 |
+| 속도 | 일반적으로 **훨씬 빠름**(Next도 SWC로 컴파일/최소화) ([nextjs.org](https://nextjs.org/docs/architecture/nextjs-compiler?utm_source=chatgpt.com)) | 기능/플러그인 유연성은 강하지만 상대적으로 느림 ([nextjs.org](https://nextjs.org/docs/messages/failed-loading-swc?utm_source=chatgpt.com)) |
+| 플러그인/확장성 | 가능은 하지만 Babel만큼 “무한 플러그인” 느낌은 아님 | **커스텀 Babel 플러그인**이 필요한 경우 최강 |
+| Next.js 통합 | Next는 **기본 컴파일러로 SWC 사용**(Babel/Terser 대체) ([nextjs.org](https://nextjs.org/docs/architecture/nextjs-compiler?utm_source=chatgpt.com)) | `.babelrc`/`babel.config.js`가 있으면 Next가 **SWC 컴파일을 꺼버리고 Babel로 fallback** ([nextjs.org](https://nextjs.org/docs/messages/swc-disabled?utm_source=chatgpt.com)) |
+| 번들/빌드 영향 | Next 기본 경로라 설정 단순, 빌드/리프레시 체감이 좋아지는 편 ([nextjs.org](https://nextjs.org/docs/messages/failed-loading-swc?utm_source=chatgpt.com)) | 특정 플러그인 때문에 도입하면 빌드가 느려질 수 있고, Next 최적 경로를 일부 포기할 수 있음 ([nextjs.org](https://nextjs.org/docs/messages/swc-disabled?utm_source=chatgpt.com)) |
+| 언제 Babel이 “필수”가 되나 | SWC로 대체 불가한 **특수 변환/플러그인**이 꼭 필요할 때만 예외적으로 고려 | 특정 코드 변환(사내 플러그인, 커버리지 instrument 등)처럼 “Babel 플러그인 의존”이면 필요 |
+- 현재 스택인 Page Router + Tailwind + TanStack Query는 Babel이 필수인 요소가 없다.
+- Next는 기본적으로 SWC를 써서 컴파일 + 최소화까지 처리하는 방향으로, 이를 따르도록 한다.
 
 ---
 
-# 10) 스타일링
+# 11) 스타일링
 
-## 10-1. Build-time 스타일링 vs Runtime 스타일링 비교 (원문 표 유지)
+## 11-1. Build-time 스타일링 vs Runtime 스타일링 비교 (원문 표 유지)
 
 |  | Build-time 스타일링 (Tailwind / CSS Modules / vanilla-extract 등) | Runtime 스타일링 (Emotion / styled-components 등) |
 | --- | --- | --- |
@@ -292,19 +367,19 @@
 | **레벨/상태별 UI 변화(게임성 UI)** | **충분**: `cva`(variants) + CSS 변수(테마/토큰)로 대부분 커버 가능 | **편함**: JS로 스타일 계산/조건부 적용이 직관적이지만, 그만큼 복잡도↑ |
 | **팀 생산성(MVP→확장)** | **유리**: Tailwind면 MVP 빠르고, 규칙(cva/토큰) 잡으면 확장도 가능 | **팀이 익숙하면 빠름**: 하지만 “세팅+운영 복잡도”가 프로젝트 비용으로 돌아올 확률↑ |
 
-## 10-2. Runtime CSS 배제 이유
+## 11-2. Runtime CSS 배제 이유
 
 - Runtime CSS는 **프레임마다 스타일을 JS로 계산해서 연속적 스타일 값 변화가 핵심일 때** 적합하다고 판단
 - 이외에도 Runtime CSS는 사용하지 않는 스타일도 JS에 포함해 번들 사이즈를 크게 만들기도 함
 - 그러므로 우리 프로젝트에서는 **배제**
 
-## 10-3. Sass 배제 이유
+## 11-3. Sass 배제 이유
 
 - CSS가 어느 정도 따라잡았음
 - 복잡도 높음
 - 배제
 
-## 10-4. 후보 정리
+## 11-4. 후보 정리
 
 ### Panda CSS
 
@@ -332,7 +407,7 @@
 
 ---
 
-# 11) 전역 상태 관리
+# 12) 전역 상태 관리
 
 ### 전역 상태관리 라이브러리 사용 vs context api + useReducer/ xState
 
@@ -397,16 +472,16 @@
 
 ---
 
-# 12) 서버 상태 관리
+# 13) 서버 상태 관리
 
-## 12-1. 왜 ‘서버 상태 관리’가 중요한가
+## 13-1. 왜 ‘서버 상태 관리’가 중요한가
 
 - 모바일 환경에서 네트워크 품질 변동이 잦음 → **재시도/실패 복구/캐시가 UX에 직결**
 - 커뮤니티 무한스크롤/더보기 → **페이지네이션 상태 + 중복 요청 방지 + 이어붙이기** 필요
 - 뮤테이션(글 작성/좋아요/댓글 등) → **낙관적 업데이트/무효화/리패치** 필요
 - 개인화 데이터는 “공유 캐시 불가” → **클라이언트 단에서 일관된 캐시/갱신 정책**이 중요
 
-## 12-2. SWR vs TanStack Query
+## 13-2. SWR vs TanStack Query
 
 ### SWR
 
@@ -427,7 +502,7 @@
 - 트레이드오프
     - 도입 시 설계(쿼리키/무효화 기준)를 잡아야 함
 
-## 12-3. 결론
+## 13-3. 결론
 
 - 우리 서비스는 “무한스크롤 + 뮤테이션 + 네트워크 변동 대응”이 핵심이라
     
@@ -436,7 +511,7 @@
 
 ---
 
-# 13) 모노레포/빌드 도구(turborepo)
+# 14) 모노레포/빌드 도구(turborepo)
 
 - MediaPipe(특히 WASM) 무게로 앱 전체 영향 격리 필요
 - 스트레칭 판정 로직을 AI가 맡게 되면서 협업 라이프사이클 분리 필요
@@ -452,7 +527,7 @@
 
 ---
 
-# 14) 패키지 매니저(pnpm)
+# 15) 패키지 매니저(pnpm)
 
 ## pnpm 선택 이유(프로젝트 적합성 중심)
 
@@ -474,7 +549,7 @@
 
 ---
 
-# 15) 테스트/품질
+# 16) 테스트/품질
 
 현재는 “테스트를 할 것” 정도만 있고, **구체적으로 무엇을 어디까지 할지는 미정**이다.
 
@@ -482,7 +557,7 @@
 
 테스트 도구는 CI 돌릴 예정이다. 
 
-## 15-1. 테스트가 특히 중요한 영역(이 프로젝트의 리스크 기반)
+## 16-1. 테스트가 특히 중요한 영역(이 프로젝트의 리스크 기반)
 
 - 커뮤니티 유입면: 리스트/상세/SEO용 페이지네이션/무한스크롤 동작
 - 인증 흐름(로그인 상태 전제)
@@ -490,7 +565,7 @@
 - PWA 알림/권한 플로우(유입/재방문 핵심)
 - 스트레칭 페이지는 복잡하지만, E2E 자동화 난이도가 높으므로 “핵심만” 검증 필요
 
-## 15-2. 결정 후보(레이어별)
+## 16-2. 결정 후보(레이어별)
 
 - **단위 테스트**: 유틸/도메인 로직(특히 `packages/scoring`) 우선
 - **컴포넌트 테스트**: 커뮤니티 카드/리스트/페이지네이션 UI, 로딩/에러 상태
@@ -520,7 +595,7 @@
 
 - **React Testing Library + @testing-library/jest-dom** 고정
 
-# 16) mocking
+# 17) mocking
 
 백엔드와 병렬적으로 개발하기 위해, 그리고 백엔드와 별개로 컴포넌트/통합 테스트를 위해 mocking 서버를 구축하도록 할 예정이다. 
 
@@ -535,3 +610,30 @@ jest mock
 - tanstack query 재시도 / 캐시 / 동시요청 같은 흐름이 현실과 다르게 테스트 될 수 있다.
 
 실제와 같은 요청을 테스트하기 위해 msw 를 사용하기로 결정했다. 
+
+# 18) 아키텍처
+
+fsd 아키텍처 적용하도록 한다. 
+
+- 협업을 가정하였을 때, 협업 기준을 안정적으로 만들 수 있다.
+- fsd 를 통해 유지보수성을 챙길 수 있다.
+
+다만, page router 의 라우팅 / 데이터 페칭 규칙, 모노레포와 충돌하는 지점이 예상되기 때문에 이에 대한 규칙을 사전에 정의하도록 한다. 
+
+- 안 맞을 수 있는 지점:
+    - `pages/`가 라우팅 엔트리를 독점하므로, FSD의 pages 레이어와 이름/역할 충돌이 나기 쉽다.
+    - `getStaticProps/getServerSideProps`가 `pages/`에 종속되어 있어, 데이터 패칭 책임을 `packages/*`로 완전히 내리려 해도 Next 전용 엔트리 코드는 앱 레벨에 남는다.
+    - 공개 유입면(SSG/ISR)과 개인화·실시간·MediaPipe(CSR)가 섞이면, 모노레포에서 패키지로 나뉜 코드가 다시 한 화면에서 합쳐지며 캐시/데이터 경계가 무너질 위험이 커진다.
+    - 공용 패키지로 빼는 과정에서 `next/router`, `next/link` 같은 Next 의존성이 shared로 새면, 재사용 범위가 줄고 결합도가 증가한다.
+- 보완 원칙:
+    - `pages/`는 routing shell only로 고정하고, 라우트 파일은 “조립/연결”만 하고 실제 UI는 FSD 레이어로 위임한다.
+        - `pages/`가 해야 하는 일은 (1) SEO/메타, (2) getStaticProps/getServerSideProps, (3) 위젯 조합, (4) 필요한 Provider 연결로 제한한다.
+    - `packages/shared`에는 UI 디자인시스템, 유틸, 타입, 공통 API 클라이언트(fetcher)만 두고, 
+    Next 전용(라우터/링크/이미지) 의존성은 금지한다.
+    - `packages/entities`에는 도메인 모델과 `entities/*/api`(순수 API 호출/DTO 변환)만 두고, 
+    화면/라우팅 코드는 두지 않는다.
+    - `packages/features`에는 “유저 행동 단위” 로직(예: 좋아요/댓글작성/스트레칭 세션 시작)을 두고, 
+    외부에는 컴포넌트 + hooks + 명확한 public API만 export한다.
+    - `packages/widgets`에는 페이지에서 재사용되는 섹션 단위 UI를 두되, 개인화/MediaPipe 위젯은 CSR 전용으로 격리한다.
+    - 공개 유입면은 public-safe 원칙(개인화 데이터 접근 금지)을 적용하고, 개인화는 client-only boundary로 분리한다(동적 import/클라 전용 위젯 등).
+    - Barrel export는 개발 편의보다 번들 비용이 커질 수 있으므로, `export *`를 금지하고, public entry를 카테고리별로 쪼개며, 기본은 직접 import를 사용한다.
