@@ -209,6 +209,256 @@ Docker 미사용 환경(Java 기준 JAR/Static Files 직접 배포)에 맞춘 �
 
 <br/>
 
+### 백엔드 ci-cd.yml 파일 구성 예시
+```yaml
+name: Backend CI/CD 3
+
+on:
+  pull_request:
+    types: [opened, synchronize, closed]
+    branches: [dev, main]
+
+# 공통 환경 변수 설정
+env:
+  SSH_HOST: ${{ secrets.SERVER_HOST }}
+  SSH_USER: ${{ secrets.SERVER_USER }}
+  SSH_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+  SSH_PORT: 22
+
+jobs:
+  ci: # PR 대상: Full CI (Lint → Build → Test → Artifact)
+    if: github.event.action == 'opened' || github.event.action == 'synchronize' # || github.event.action == 'closed'
+    runs-on: ubuntu-latest
+    steps:
+      # 1. 코드 체크아웃
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      # 2. JDK 환경 설정 (캐싱 포함)
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+          cache: 'gradle' # 의존성: ~/.gradle/caches, ~/.gradle/wrapper 캐싱
+
+      # 3. Gradle 실행 권한 부여
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      # 4.Gradle 빌드 캐시 (선택적, 더 빠른 빌드)
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v3 # 빌드 캐싱
+
+      # Phase 1: Lint (Checkstyle)
+      #- name: Run Checkstyle
+      #  run: ./gradlew checkstyleMain checkstyleTest
+      #  continue-on-error: true  # 초기엔 경고만 (점진적 개선)
+
+      # Phase 2: Build
+      - name: Build with Gradle
+        run: ./gradlew clean build -x test
+
+      # Phase 3: Test (TODO: 테스트 작성 후 활성화)
+      # - name: Run unit tests
+      #   run: ./gradlew test
+
+      # Phase 4: Artifact Upload
+      # plane.jar 생성/저장 안하는 것은 build.gradle에서 설정
+      - name: Upload JAR artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-${{ github.sha }}
+          path: build/libs/*.jar
+          retention-days: 90
+          compression-level: 0  # JAR는 이미 압축됨
+
+  cd:
+    if: github.event.pull_request.merged == true
+    # needs: ci
+    runs-on: ubuntu-latest
+    steps:
+      # 1. 코드 체크아웃 (태깅용)
+      - name: Checkout Code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # Git Tag 생성 위해 전체 히스토리 필요함
+
+      # 2. Artifact Download (CI에서 생성한 JAR)
+      # - name: Download JAR artifact
+      #  uses: actions/download-artifact@v4
+      #  with:
+      #    name: backend-${{ github.sha }}
+      #    path: ./artifacts
+
+      # 2. Artifact Download (변경!)
+      - name: Download JAR artifact
+        uses: dawidd6/action-download-artifact@v6
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          workflow: backend-ci.yml  # 워크플로우 파일명
+          pr: ${{ github.event.pull_request.number }}  # ← PR 번호로 검색
+          workflow_conclusion: success
+          name_is_regexp: true
+          name: "backend-.*"
+          path: ./artifacts
+
+      # 3. 타임스탬프로 JAR 파일명 변경
+      - name: Prepare JAR with timestamp
+        run: |
+          TIMESTAMP=$(date +%Y%m%d%H%M%S)
+          cd artifacts
+          cd $(ls -d backend-* | head -n 1)
+          JAR_FILE=$(ls *.jar | head -n 1)
+          mv $JAR_FILE ../../backend-${TIMESTAMP}.jar
+          cd ../..
+          echo "JAR_FILENAME=backend-${TIMESTAMP}.jar" >> $GITHUB_ENV
+          echo "DEPLOY_TIMESTAMP=$TIMESTAMP" >> $GITHUB_ENV
+
+      # 4. release/ 디렉토리로 JAR 전송
+      - name: Transfer JAR to Server
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.SERVER_HOST }}
+          username: ${{ secrets.SERVER_USER }}
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          port: 22
+          source: "backend-${{ env.DEPLOY_TIMESTAMP }}.jar"
+          target: "~/backend/release/"
+          strip_components: 0
+
+      # 5. 배포 실행 (심볼릭 링크 방식)
+      - name: Deploy via SSH
+        id: deploy
+        uses: appleboy/ssh-action@v1.0.0
+        with:
+          host: ${{ secrets.SERVER_HOST }}
+          username: ${{ secrets.SERVER_USER }}
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          port: 22
+          script: |
+            BACKEND_DIR="/home/jmkim990226/backend"
+            RELEASE_DIR="$BACKEND_DIR/release"
+            NEW_JAR="$RELEASE_DIR/backend-${{ env.DEPLOY_TIMESTAMP }}.jar"
+            CURRENT_LINK="$BACKEND_DIR/backend.jar"
+              
+            echo "1. 기존 프로세스 종료"
+            kill -9 'backend.jar' && echo "Process stopped" || echo "No process running"
+            sleep 3
+              
+            echo "2. 프로세스 강제 종료 확인"
+            if ps aux | grep 'backend.jar' | grep -v grep > /dev/null; then
+              echo "Force killing..."
+              kill -9 'backend.jar'
+              sleep 1
+            fi
+              
+            echo "3. 새 JAR로 심볼릭 링크 생성"
+            ln -sf $NEW_JAR $CURRENT_LINK
+            ls -lh ~/backend/backend.jar
+            
+            echo "4. 새 JAR 실행"
+            cd $BACKEND_DIR
+            nohup java -jar backend.jar > backend.log 2>&1 &
+              
+            echo "5. 프로세스 시작 대기"
+            sleep 10
+
+      # 6.Health Check
+      - name: Health Check
+        id: healthcheck
+        uses: appleboy/ssh-action@v1.0.0
+        continue-on-error: true
+        with:
+          host: ${{ secrets.SERVER_HOST }}
+          username: ${{ secrets.SERVER_USER }}
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          port: 22
+          script: |
+            echo "6. Health Check"
+            MAX_RETRY=10
+            RETRY_COUNT=0
+            
+            while [ $RETRY_COUNT -lt $MAX_RETRY ]; do
+              if curl -f -s http://localhost:8080/actuator/health > /dev/null; then
+                echo "Health check passed!"
+                exit 0
+              fi
+            
+              RETRY_COUNT=$((RETRY_COUNT+1))
+              echo "Retry $RETRY_COUNT/$MAX_RETRY..."
+              sleep 5
+            done
+            
+            echo "Health check failed!"
+            tail -30 /home/jmkim990226/backend/backend.log
+            exit 1
+
+      # 7. 시맨틱 버전 태그 생성
+      - name: Create Semantic Version Tag
+        if: steps.healthcheck.outcome == 'success'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # 최신 태그 가져오기 (없으면 v0.0.0)
+          LATEST_TAG=$(git describe --tags --abbrev=0 --match "v*.*.*" 2>/dev/null || echo "v0.0.0")
+          echo "Latest tag: $LATEST_TAG"
+          
+          # 버전 파싱
+          VERSION=${LATEST_TAG#v}
+          MAJOR=$(echo $VERSION | cut -d. -f1)
+          MINOR=$(echo $VERSION | cut -d. -f2)
+          PATCH=$(echo $VERSION | cut -d. -f3)
+          
+          # Patch 버전 자동 증가
+          PATCH=$((PATCH + 1))
+          NEW_VERSION="v${MAJOR}.${MINOR}.${PATCH}"
+          
+          echo "New version: $NEW_VERSION"
+          
+          # Git 설정
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          
+          # 태그 생성 및 푸시
+          git tag -a $NEW_VERSION -m "Release $NEW_VERSION
+          
+          Deploy Timestamp: ${{ env.DEPLOY_TIMESTAMP }}
+          JAR File: ${{ env.JAR_FILENAME }}
+          Commit: ${{ github.sha }}
+          PR: #${{ github.event.pull_request.number }}
+          Merged by: ${{ github.event.pull_request.user.login }}"
+          
+          git push origin $NEW_VERSION
+          echo "DEPLOY_TAG=$NEW_VERSION" >> $GITHUB_ENV
+          echo "Tag created: $NEW_VERSION"
+          
+      # 8. 오래된 release/ 파일 정리 (배포 성공 시)
+      - name: Cleanup Old Releases
+        if: steps.healthcheck.outcome == 'success'
+        uses: appleboy/ssh-action@v1.0.0
+        with:
+          host: ${{ secrets.SERVER_HOST }}
+          username: ${{ secrets.SERVER_USER }}
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          port: 22
+          script: |
+            RELEASE_DIR="/home/jmkim990226/backend/release"
+            
+            echo "Cleanup old releases"
+            
+            # 최근 5개만 유지, 나머지 삭제
+            cd $RELEASE_DIR
+            OLD_JARS=$(ls -t backend-*.jar | tail -n +6)
+            
+            if [ -n "$OLD_JARS" ]; then
+              echo "Removing old releases:"
+              echo "$OLD_JARS" | xargs -r rm -v
+            else
+              echo "No old releases to clean up"
+            fi
+```
+
 ## 6. 롤백 및 장애 대응 전략
 
 Docker 이미지가 없는 환경이므로, **파일 기반 백업 및 복구 전략**을 수립했습니다.
