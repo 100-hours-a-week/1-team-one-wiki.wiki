@@ -209,7 +209,7 @@ Docker 미사용 환경(Java 기준 JAR/Static Files 직접 배포)에 맞춘 �
 
 ### 백엔드 ci-cd.yml 파일 구성 예시
 ```yaml
-name: Backend CI/CD 
+name: Backend CI/CD 3
 
 on:
   pull_request:
@@ -336,25 +336,19 @@ jobs:
             RELEASE_DIR="$BACKEND_DIR/release"
             NEW_JAR="$RELEASE_DIR/backend-${{ env.DEPLOY_TIMESTAMP }}.jar"
             CURRENT_LINK="$BACKEND_DIR/backend.jar"
+            
+            echo "1. 서비스 중지"
+            sudo systemctl stop backend || true
               
-            echo "1. 기존 프로세스 종료"
-            kill -9 'backend.jar' && echo "Process stopped" || echo "No process running"
-            sleep 3
-              
-            echo "2. 프로세스 강제 종료 확인"
-            if ps aux | grep 'backend.jar' | grep -v grep > /dev/null; then
-              echo "Force killing..."
-              kill -9 'backend.jar'
-              sleep 1
-            fi
-              
-            echo "3. 새 JAR로 심볼릭 링크 생성"
+            echo "2. 새 JAR로 심볼릭 링크 생성"
             ln -sf $NEW_JAR $CURRENT_LINK
             ls -lh ~/backend/backend.jar 
             
-            echo "4. 새 JAR 실행"
-            cd $BACKEND_DIR
-            nohup java -jar backend.jar > backend.log 2>&1 &
+            echo "3. 서비스 시작"
+            sudo systemctl start backend
+      
+            echo "4. 서비스 상태 확인"
+            sudo systemctl status backend --no-pager
               
             echo "5. 프로세스 시작 대기"
             sleep 10
