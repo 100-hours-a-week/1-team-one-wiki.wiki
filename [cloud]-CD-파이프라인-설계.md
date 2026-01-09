@@ -79,7 +79,7 @@ ArgoCD | GitOps + Kubernetes 연동 우수 | K8s 필요, 러닝커브 있음 | �
 <br/>
 
 ## 4. 배포 전략 및 범위
-### 4.1 적용 범위: Continuous Deployment (지속적 배포)
+### 4.1 적용 범위: Continuous Deployment
 
 현재 MVP 단계의 빠른 기능 검증과 시장 진입을 위해, `main` 브랜치에 코드가 병합되는 즉시 자동으로 운영 서버에 배포되는 **Continuous Deployment** 방식을 채택합니다.
 
