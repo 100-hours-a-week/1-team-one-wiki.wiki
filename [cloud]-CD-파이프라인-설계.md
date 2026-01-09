@@ -87,7 +87,7 @@ ArgoCD | GitOps + Kubernetes 연동 우수 | K8s 필요, 러닝커브 있음 | �
 
 ### 4.2 배포 전략: In-place Deployment (Recreate)
 
-일반적인 무중단 배포(Blue-Green, Rolling) 대신, 서비스 중단을 최소화한 **In-place Deployment (재생성)** 방식을 채택했습니다.
+일반적인 무중단 배포(Blue-Green, Rolling) 대신, 서비스 중단을 최소화한 **In-place Deployment** 방식을 채택했습니다.
 
 **선정 근거 (Resource Constraint)**
 
