@@ -379,6 +379,8 @@ jobs:
               sleep 5
             done
             
+            # fail 시 롤백 + 디스코드 알림 추가 예정
+
             echo "Health check failed!"
             tail -30 /home/jmkim990226/backend/backend.log
             exit 1
@@ -449,6 +451,7 @@ jobs:
             else
               echo "No old releases to clean up"
             fi
+      # 9. 디스코드 알림 추가 예정
 ```
 
 ## 6. 롤백 및 장애 대응 전략
