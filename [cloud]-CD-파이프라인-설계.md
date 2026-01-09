@@ -75,3 +75,182 @@ ArgoCD | GitOps + Kubernetes 연동 우수 | K8s 필요, 러닝커브 있음 | �
 - 개발 생산성 향상
   - 개발자의 배포 부담이 줄어 기능 개발에 집중 가능
   - 작은 단위로 자주 배포하는 초기 MVP 단계에서 테스트 용이
+
+<br/>
+
+## 4. 배포 전략 및 범위
+### 4.1 적용 범위: Continuous Deployment (지속적 배포)
+
+현재 MVP 단계의 빠른 기능 검증과 시장 진입을 위해, `main` 브랜치에 코드가 병합되는 즉시 자동으로 운영 서버에 배포되는 **Continuous Deployment** 방식을 채택합니다.
+
+> 향후 확장 계획 사용자 수가 증가하고 안정성이 중요해지는 시점에는 관리자의 승인 절차를 추가한 Continuous Delivery 방식으로 전환할 예정입니다.
+
+### 4.2 배포 전략: In-place Deployment (Recreate)
+
+일반적인 무중단 배포(Blue-Green, Rolling) 대신, 서비스 중단을 최소화한 **In-place Deployment (재생성)** 방식을 채택했습니다.
+
+**선정 근거 (Resource Constraint)**
+
+- **리소스 제약:** 현재 인프라는 `e2-medium` (4GB RAM) 단일 인스턴스입니다.
+- **OOM 리스크 방지:** 단일 인스턴스에서 Blue-Green 배포는 비용이 그만큼 올라가니까 불가능하고, Rolling이나 Canary도 인스턴스 내부에서 포트를 여러 개 띄워야 하므로 이는 메모리 부족(Out Of Memory)으로 인한 시스템 전체 다운을 유발할 수 있습니다. (4개의 어플리케이션을 띄웠을 때 4GB 메모리 중 절반 이상 사용)
+- **현실적 타협:** 수 초간의 다운타임(Downtime)을 감수하더라도 **서버 리소스 안정성을 최우선**으로 하는 재생성 방식을 선택했습니다.
+
+> 향후 확장 계획 사용자 수가 증가하고 컨테이너를 사용하는 시점에는 무중단 배포로 전환할 예정입니다.
+
+- 무중단 전략 선정 (rolling - ecs로 할 땐 편하지만, ASG를 사용하면 설정할게 늘어남) 이유 적기
+
+**보완책**
+
+- 배포 시간: 트래픽이 가장 적은 시간대(새벽 4시 등) (GitHub Actions Schedule 활용 가능)
+    - 우리 서비스의 경우 스트레칭 알림 서비스이기 때문에 새벽에는 접속자가 최소일 것으로 생각 됨
+- 사용자 경험: 배포 진행 중 Nginx가 "서비스 점검 중(503 Service Unavailable)" 페이지를 제공하여 사용자 혼란 방지
+
+<br/>
+
+## 5. CD 파이프라인 설계
+
+### 5.1 브랜치별 배포 정책
+
+|**브랜치 이름**|**용도**|**병합 대상**|**CD 트리거 시점**|**배포 대상 환경**|
+|---|---|---|---|---|
+|**`main`**|운영 배포|-|`pull_request closed` (develop → main, hotfix → main)|**Production** (운영 서버)|
+|**`develop`**|개발 통합|`main`|`pull_request closed` (feature → develop, hotfix→ develop)|**Development** (개발 서버)|
+|**`feature/*`**|기능 개발|`develop`|`push`|-|
+|**`hotfix/*`**|긴급 수정|`main`, `develop`|-|-|
+
+**PR 기반 워크플로우 (CI와 동일)**
+
+- `push` 이벤트 대신 PR Merge(`closed` && `merged == true`) 이벤트를 트리거로 사용하여, 명확한 배포 승인 시점을 확보합니다.
+
+### 5.2 파이프라인 다이어그램
+
+_(CI 성공 후 이어지는 CD 흐름)_
+
+1. **CI Success**: Lint/Build/Test 통과 및 Artifact Upload 완료
+2. **Artifact Handover:** CI 단계 빌드 산출물인 GitHub Actions Artifact 다운로드
+3. **Transfer (SCP):** 운영 서버로 빌드 산출물 (또는 소스 파일) 전송
+4. **Deploy (SSH):** 기존 앱 중단 → 파일 교체 → 재시작
+5. **Validate:** 헬스 체크 수행
+6. **Notify:** 결과 알림
+
+### 5.3 상세 실행 단계
+
+Docker 미사용 환경(Java 기준 JAR/Static Files 직접 배포)에 맞춘 상세 파이프라인입니다.
+
+#### 1) Artifact Handover (산출물 준비)
+
+- **방식:** 동일 워크플로우 내에서 `needs: ci` 설정을 통해 CI Job이 성공한 후 실행되며, `actions/download-artifact`를 사용하여 빌드된 JAR 또는 정적 파일을 가져옵니다.
+- **장점:** CI 단계에서 검증된 바이너리를 그대로 사용하므로, 배포 단계에서 재빌드할 필요가 없어 일관성이 보장됩니다.
+
+#### 2) Transfer (파일 전송)
+
+- **도구:** `scp` (Secure Copy Protocol)
+- **내용:** 빌드된 산출물(`app.jar` 등)을 운영 서버의 임시 디렉터리(`/tmp/deploy`)로 안전하게 전송합니다.
+
+#### 3) Deployment (배포 실행 - SSH)
+
+운영 서버에 SSH로 접속하여 `deploy.sh` 스크립트를 실행합니다. 이 과정은 **파일 기반 백업 및 교체** 로직을 포함합니다.
+
+- **Step 1: Backup (롤백 대비)**
+    - 현재 구동 중인 `app.jar`를 `backup/app-{YYYYMMDD_HHmm}.jar` 형태로 복사
+    - 백업 파일은 최근 5개만 유지하도록 관리
+- **Step 2: Replace & Restart**
+    - 전송된 최신 파일을 서비스 디렉터리로 이동 (`mv /tmp/deploy/app.jar /app/`)
+    - 서비스 재시작 (`systemctl restart my-service` 또는 `pm2 restart app`)
+
+#### 4) Validation (검증)
+
+- **Step 3: Cleanup**
+    
+    - 임시 파일 삭제
+- **내용:** 서비스 재시작 후 `curl` 명령어로 Health Check API 엔드포인트(`/actuator/health` 등)를 호출하여 `HTTP 200 OK` 응답을 확인합니다.
+    
+- **실패 시:** 자동 롤백 프로세스 트리거
+    
+- 깃허브 태깅
+    
+
+#### 5) Notification (알림)
+
+- 배포 성공 여부와 버전 정보를 이메일이나 Discord로 전송하여 팀원들에게 공유합니다.
+
+### 5.4 Runtime 별 전략
+
+각 런타임(FE, BE, AI)의 특성에 맞춰 배포 방식을 최적화하였습니다.
+
+#### Backend (Spring Boot) CD 파이프라인
+
+- Artifact: `app.jar`
+- Transfer: SCP로 JAR 파일 전송
+- Deploy:
+    - Backup: 기존 JAR 백업 (`cp app.jar backup/app-{timestamp}.jar`)
+    - Replace: 새 JAR로 교체
+    - Restart: `systemctl restart backend`(또는 `java -jar` 재실행)
+
+#### Frontend (Next.js) CD 파이프라인
+
+- Artifact: `.next/standalone` (Standalone Build) + `public/` + `.next/static`
+- Transfer: SCP로 압축된 빌드 파일(`frontend.tar.gz`) 전송
+- Deploy:
+    - Backup: 기존 배포 폴더 백업 (`mv /app/frontend /app/backup/frontend-{timestamp}`)
+    - Replace: 압축 해제 및 정적 파일 배치 (`tar -xvf`)
+    - Restart: PM2 프로세스 재시작 (`pm2 reload frontend`)
+    - _note: Next.js Standalone 모드는 `node_modules`를 포함하므로 별도 `npm install` 없이 실행 가능_
+
+#### AI Server (Fast API) CD 파이프라인
+
+- Artifact: 소스 코드 (`*.py`, `requirments.txt`)
+    - _AI 서버는 컴파일 과정이 없으므로 CI 단계에서 소스 코드를 아티팩트로 패키징_
+- Transfer: SCP로 소스 코드 전송
+- Deploy:
+    - Backup: 기존 소스 폴더 백업
+    - Replace: 소스 코드 덮어쓰기
+    - Dependency Update: `pip install -r requirements.txt` (변경된 라이브러리만 설치)
+    - Restart: `systemctl restart ai-server`
+
+<br/>
+
+## 6. 롤백 및 장애 대응 전략
+
+Docker 이미지가 없는 환경이므로, **파일 기반 백업 및 복구 전략**을 수립했습니다.
+
+### 6.1 백업 전략
+
+- 배포 스크립트 실행 시, 기존 파일을 덮어쓰기 전 반드시 **타임스탬프가 찍힌 백업본**을 생성합니다.
+- 예: `/app/backup/backend-20240101_1200.jar`
+
+### 6.2 자동 롤백 메커니즘
+
+배포 후 Health Check가 실패할 경우, 스크립트 내에서 즉시 다음 절차를 수행합니다.
+
+1. **현재(실패한) 파일 삭제:** 방금 배포한 불량 `app.jar` 삭제
+2. **백업 파일 복원:** 가장 최신 백업 파일을 원본 위치로 복사 (`cp backup/latest.jar app.jar`)
+3. **서비스 재시작:** 기존 안정 버전으로 서비스 즉시 복구
+4. **실패 알림 전송:** "배포 실패로 인해 롤백되었습니다" 알림 발송
+
+<br/>
+
+## 7. 보안 고려사항
+
+- **Secrets 관리:** SSH Key, DB 비밀번호, JWT Secret 등은 GitHub Secrets에 암호화하여 저장하고, 배포 시점에 환경 변수 또는 `.env` 파일로 주입합니다.
+- **접근 제어:** 배포용 SSH Key는 해당 서버의 배포 전용 계정에만 등록하며, 방화벽(Firewall)을 통해 GitHub Actions IP 대역 또는 특정 IP만 SSH(22) 접근을 허용합니다.
+
+<br/>
+
+## 8. 결론 및 기대 효과
+
+- **배포 속도 혁신:** 기존 20분 이상 소요되던 수동 배포 과정을 **3분 이내**의 완전 자동화된 프로세스로 단축했습니다.
+- **안정성 확보:** `e2-medium` 단일 인스턴스의 메모리 한계를 고려한 **In-place 배포 및 파일 기반 백업 전략**으로 OOM 리스크를 차단하고 안정적인 롤백 체계를 구축했습니다.
+- **개발 집중도 향상:** 반복적인 배포 작업 제거로 개발팀이 핵심 비즈니스 로직 구현에 온전히 집중할 수 있는 환경을 조성했습니다.
+
+<br/>
+
+## 9. 향후 확장 계획
+
+- **Phase 1 (현재):** GitHub Artifacts + SCP 전송 + In-place 배포 (파일 기반)
+- **Phase 2 (중기):** Docker 컨테이너 도입
+    - GitHub Container Registry(GHCR) 또는 Google Artifact Registry(GAR) 활용
+    - Docker Compose 기반 배포로 환경 일관성 강화
+- **Phase 3 (장기):** 무중단 배포 및 오토스케일링
+    - 트래픽 증가 시 인스턴스 증설 및 Load Balancer 도입
+    - Blue-Green 또는 Rolling Update 전략 적용 가능
