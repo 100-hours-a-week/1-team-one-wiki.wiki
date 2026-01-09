@@ -136,7 +136,7 @@ Docker 미사용 환경(Java 기준 JAR/Static Files 직접 배포)에 맞춘 �
 
 #### 1) Artifact Handover (산출물 준비)
 
-- **방식:** 동일 워크플로우 내에서 `needs: ci` 설정을 통해 CI Job이 성공한 후 실행되며, `actions/download-artifact`를 사용하여 빌드된 JAR 또는 정적 파일을 가져옵니다.
+- **방식:** PR단계에서 CI Job이 성공한 후 실행되며, `dawidd6/action-download-artifact@v6`를 사용하여 빌드된 JAR 또는 정적 파일을 가져옵니다.
 - **장점:** CI 단계에서 검증된 바이너리를 그대로 사용하므로, 배포 단계에서 재빌드할 필요가 없어 일관성이 보장됩니다.
 
 #### 2) Transfer (파일 전송)
@@ -146,7 +146,7 @@ Docker 미사용 환경(Java 기준 JAR/Static Files 직접 배포)에 맞춘 �
 
 #### 3) Deployment (배포 실행 - SSH)
 
-운영 서버에 SSH로 접속하여 `deploy.sh` 스크립트를 실행합니다. 이 과정은 **파일 기반 백업 및 교체** 로직을 포함합니다.
+트리거에 의해 `ci-cd.yml`파일이 실행됩니다. 이 과정은 **파일 기반 백업 및 교체** 로직을 포함합니다.
 
 - **Step 1: Backup (롤백 대비)**
     - 현재 구동 중인 `app.jar`를 `backup/app-{YYYYMMDD_HHmm}.jar` 형태로 복사
