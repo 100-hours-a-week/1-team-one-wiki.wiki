@@ -121,6 +121,8 @@ ArgoCD | GitOps + Kubernetes 연동 우수 | K8s 필요, 러닝커브 있음 | �
 
 ### 5.2 파이프라인 다이어그램
 
+<img width="823" height="297" alt="CD배포 drawio" src="https://github.com/user-attachments/assets/9c19f9c6-2ef4-42ee-bdeb-aba65c2106ff" />
+
 _(CI 성공 후 이어지는 CD 흐름)_
 
 1. **CI Success**: Lint/Build/Test 통과 및 Artifact Upload 완료
