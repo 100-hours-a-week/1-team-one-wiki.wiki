@@ -11,14 +11,12 @@
 | **기능 1: 운동 루틴 추천** | 추천시스템 (VectorDB) + LLM | 서버 (GPU) | 낮음 | 🔴 매우 높음 |
 | **기능 2: 실시간 자세 분석** | CV (포즈 추정) | 클라이언트/서버 결정 필요 | 높음 | 🔴 매우 높음 |
 
-<img alt="Image" src="https://github.com/user-attachments/assets/678c2631-c650-49d4-91d7-94ed542beabe" />
+<br>
+<img alt="Image" src="https://github.com/user-attachments/assets/1366c865-cba1-4dac-90a1-caee1a99a180" />
+<br>
 
 
-
-
-
-
-
+---
 
 
 ## 2. 기능 1: 추천시스템+LLM 서비스 분석
@@ -79,6 +77,7 @@
 
 
 
+
 #### 의사결정 #2: 임베딩 모델 선택
 
 | 후보 | 파라미터 | 차원 |
@@ -89,13 +88,15 @@
 ##### 핵심 성능지표 및 검증 방법
 | 지표 | 정의 | 계산/측정 방법 | 달성 목표 | 우선순위 |
 |-----|-----|-------------|--------|--------|
-| **임베딩 속도** | 배치 처리 속도 | $\text{time} / \text{batch-size}$ | E2E 목표 내 | 🔴 높음 |
+| **임베딩 속도** | 배치 처리 속도 | $\text{time} / \text{batch size}$ | E2E 목표 내 | 🔴 높음 |
 | **검색 품질** | 검색 관련성 정확도 | 수동 평가 또는 LLM 평가 | 사용자 만족 수준 | 🔴 높음 |
 | **메모리 사용량** | 모델 로드 시 메모리 | 메모리 프로파일링 | 서버 용량 내 | 🟡 낮음 |
 
 ##### 의사결정 계획
 - 후보 모델별 속도/품질/메모리 동시 측정 및 종합 비교
 - **시각화**: 속도 vs 품질 scatter plot (메모리를 bubble 크기로 표현)
+
+
 
 
 
@@ -114,12 +115,14 @@
 | **검색 속도** | Top-K 검색 소요 시간 | 쿼리 응답 시간 측정 | E2E 목표 내 | 🔴 높음 |
 | **메모리 사용량** | DB 로드 시 메모리 | 메모리 프로파일링 | 서버 용량 내 | 🟠 중간 |
 
-##### 의사결정 실험 계획
+##### 의사결정 계획
 - ChromeDB 검색 속도 측정
 - 결정 기준: 구현 난이도 > 개별 인스턴스 필요 여부 > 검색 속도
 
 
 
+
+ 
 
 #### 의사결정 #4: 외부 API vs 자체 모델 서빙
 
@@ -158,7 +161,7 @@ $$C_{server} = \frac{N}{\text{RPH} \times \alpha} \times P_{GPU}$$
 - $P_{GPU}$: GPU 시간당 비용
 </details>
 
-##### 의사결정 실험 계획
+##### 의사결정 계획
 - 다양한 트래픽 시나리오별 비용 시뮬레이션 및 손익분기점 계산
 - **시각화**: 트래픽 vs 비용 그래프 (손익분기점 표시)
 
@@ -182,7 +185,7 @@ $$C_{server} = \frac{N}{\text{RPH} \times \alpha} \times P_{GPU}$$
 | **Throughput** | 초당 처리 요청 수 | 부하 테스트 측정 | 동시 사용자 목표 | 🔴 필수 |
 | **VRAM Usage** | GPU 메모리 사용량 | 메모리 프로파일링 | GPU 용량 내 | 🔴 필수 |
 | **비용/요청** | 요청당 평균 비용 | $\frac{\text{GPU time} \times \text{GPU cost}}{\text{requests}}$ | 운영 예산 내 | 🔴 필수 |
-| **응답 품질** | 추천 적절성 | 평가자 또는 LLM 평가 | 사용자 만족 수준 | 🔴 필수 |
+| **응답 품질** | 추천 적절성 | 수동 또는 LLM 평가 | 사용자 만족 수준 | 🔴 필수 |
 
 <details>
 <summary>약어 정리</summary>
@@ -192,6 +195,185 @@ $$C_{server} = \frac{N}{\text{RPH} \times \alpha} \times P_{GPU}$$
 - E2E: End-to-End
 </details>
 
-##### 의사결정 실험 계획
+##### 의사결정 계획
 - 후보 모델별 Latency/VRAM/품질/비용 동시 측정 및 종합 평가
 - **시각화**: Radar chart (품질, Latency, VRAM, 비용)
+
+
+
+#### 의사결정 작업 계획 (총 5일)
+| 순서 | 의사결정 항목 | 작업 내용 | 소요 시간 | 검증 완료 조건 |
+|------|------------|---------|---------|-------------|
+| 1 | 임베딩 모델 선택 | 2개 모델 속도/품질/메모리 측정 | 0.5일 | 속도-품질 scatter plot 완성 |
+| 2 | VectorDB 선택 | ChromaDB 설치 및 검색 속도 측정 | 0.5일 | 100회 쿼리 평균 latency <10ms |
+| 3 | 임베딩 전략 | 3가지 전략 구현 및 E2E 비교 | 1일 | 전략별 응답 시간 테이블 작성 |
+| 4 | API vs 자체 서버 | 비용 시뮬레이션 및 손익분기점 계산 | 1일 | 트래픽-비용 그래프 + 의사결정 |
+| 5 | sLLM 모델 비교 | 3개 모델 전체 지표 측정 및 종합 평가 | 2일 | Radar chart + 최종 모델 선정 |
+
+
+
+
+
+
+
+### 2-2. 최적화: LLM 추론 소요 시간
+
+#### 최적화 대상 기능
+
+| 처리 단계 | 주요 연산 | 현재 병목 |
+|---------|---------|---------|
+| 모델 로드 | 가중치 GPU 메모리 적재 | VRAM 부족 → 배치 크기 제한 |
+| Forward Pass | Self-Attention (n²), FFN (n·d²) | 긴 시퀀스 처리 시 지연 급증 |
+| 토큰 생성 | Autoregressive 디코딩 | 매 토큰마다 전체 레이어 재계산 |
+| 요청 처리 | 순차적 단일 요청 처리 | GPU 유휴, 동시 요청 대기 |
+
+
+
+#### 핵심 병목 원인 및 최적화 방법
+
+| 병목 요소 | 우선순위 | 최적화 방법 | 영향 지표 | 검증 방법 |
+|---------|--------|---------|----------|--------|
+| **LLM 모델 크기** (FP16/FP32 가중치) | 🔴 최우선 | **Quantization (INT8/INT4)**: 가중치를 8bit/4bit 정수로 변환 | VRAM 사용량 (GB) | `torch.cuda.memory_allocated() / 1024**3` |
+| | | | 최대 배치 크기 | `max_batch = (total_vram - model_vram) / per_sample_vram` |
+| **Attention Score 행렬** (n×n) | 🔴 최우선 | **FlashAttention2**: 타일 기반 메모리 재사용으로 HBM 접근 최소화 | E2E Latency (ms) | `(t_end - t_start) × 1000` (입력 길이별 측정) |
+| | | | 메모리 대역폭 (GB/s) | `(seq_len² × hidden_dim × 4) / (t_end - t_start)` |
+| **전체 Transformer 레이어 재계산** | 🟠 높음 | **KV-Cache**: Key/Value 텐서 캐싱 | TPOT (ms/token) | `(t_total - t_first_token) / (n_tokens - 1) × 1000` |
+| | | | 연산량 (FLOPs/token) | `2 × n_params × (len_input + len_output)` (캐시 적용 시 `len_input` 항 제거) |
+| **배치 미활용** (순차 처리) | 🟠 높음 | **vLLM Dynamic Batching**: 길이가 다른 요청 동적 묶음 | Throughput (req/s) | `n_success / (t_end - t_start)` |
+| | | | Queuing Time (ms) | `(t_process_start - t_request_arrival) × 1000` |
+| | | | GPU Utilization (%) | `nvidia-smi dmon -s u -c 1` 출력의 `sm` 컬럼 |
+
+
+
+#### 최적화 적용 계획 1. 모델 크기 최적화 (Quantization)
+
+**측정 지표**
+- **VRAM 사용량 비교**: `FP16 vs. INT8`
+  - 측정: 모델 로드 직후 `nvidia-smi` 출력 확인
+  - 목표: 50% 이상 절감 확인
+
+- **품질 저하 허용 범위**: Perplexity, BLEU, ROUGE 등
+  - 계산: `(score_quantized / score_baseline) × 100 ≥ 95`
+  - 목표: 5% 이내 성능 유지
+
+- **Throughput 향상**
+  - 측정: 동일 시간 내 처리 가능한 동시 요청 수
+  - 계산: `(batch_optimized / batch_baseline - 1) × 100`
+
+**최적화 비교 실험 설계**
+1. FP16, INT8 모델 각각 로드하여 `nvidia-smi` 메모리 확인
+2. 10개 샘플 질문으로 응답 생성
+3. VRAM 피크 메모리, 최대 배치 크기, 품질 메트릭 측정
+4. Trade-off 분석: `메모리_절감률 vs. 품질_저하율`
+
+
+
+#### 최적화 적용 계획 2. Attention 연산 최적화 (FlashAttention2)
+
+**측정 지표**
+- **입력 길이별 Latency 증가율**
+  - 측정: 시퀀스 길이 [512, 2048] 각각 3회 추론
+  - 계산: `증가율 = (latency_2048 - latency_512) / latency_512 × 100`
+  - 계산: `평균_latency = Σ(t_end_i - t_start_i) / 3`
+  - 목표: O(n²) → O(n log n) 수준으로 개선
+
+**최적화 비교 실험 설계**
+1. Standard Attention vs. FlashAttention2 구현 준비
+2. 입력 길이 512/2048로 각 3회씩 측정
+3. 결과 기록: 각 구간별 Latency, VRAM, GPU Utilization 로깅
+4. 복잡도 그래프 플롯: `log(latency) vs. log(seq_len)` → 기울기 2 → 1로 감소 확인
+5. `길이별 평균 시간 테이블` 작성
+
+
+
+#### 최적화 적용 계획 3. 토큰 생성 최적화 (KV-Cache)
+
+**측정 지표**
+- **TPOT 비교 (Cache 미적용 vs. 적용)**
+  - 측정: 출력 길이 [50, 100, 200, 500] 토큰별 10회 반복
+  - 계산: `TPOT = Σ((t_end_i - t_start_i) - t_first_token_i) / (n_tokens - 1) × 1000` (첫 토큰 제외)
+  - 목표: 40% 이상 단축
+
+- **출력 길이에 따른 선형성 검증**
+  - Cache 미적용: `t_total ≈ a × (len_output)²` (O(n²) 특성)
+  - Cache 적용: `t_total ≈ t_first + b × len_output` (O(n) 특성)
+  - 회귀 분석으로 차수 변화 확인
+
+**최적화 비교 실험 설계**
+1. KV-Cache 비활성화/활성화 모드로 각각 추론
+2. 동일 프롬프트에서 출력 길이만 변경 (max_tokens 조절)
+3. 각 토큰 생성 시점별 타임스탬프 기록: `t_i = time.time()`
+4. TPOT 분포 시각화: 박스 플롯으로 분산 감소 확인
+
+
+
+#### 최적화 적용 계획 4. 처리량 최적화 (vLLM Dynamic Batching)
+
+**측정 지표**
+- **Throughput 증가율**
+  - 측정: 동시 요청 [1, 5, 10]개
+  - 계산: `Throughput = n_success / (t_end - t_start)`
+  - 목표: 2배 이상 향상
+
+- **GPU 활용률 안정화**
+  - 측정: `nvidia-smi dmon -s u -c N` (N초 간격 모니터링)
+  - 계산: `평균_util = Σ(gpu_util_t) / n_samples`
+  - 목표: 30% → 70% 이상 개선
+
+**최적화 비교 실험 설계**
+1. 순차 처리 서버 vs. vLLM 서버 각각 구동
+2. Locust / Python 스크립트로 동시 요청 전송 (threading 사용 - 동시 사용자 10명, 30초간 지속 요청)
+3. 각 케이스별 전체 소요 시간, Throughput, GPU 메트릭 수집
+4. P50/P95/P99 Latency 비교 테이블 작성: `percentile([t_1, ..., t_n], [50, 95, 99])`
+
+
+
+#### 최적화 작업 계획 (총 4일)
+| 순서 | 병목 요소 | 작업 내용 | 소요 시간 | 검증 완료 조건 |
+|------|---------|---------|---------|-------------|
+| 1 | 모델 크기 | INT8 Quantization 적용 | 1일 | VRAM -50%, 품질 육안 확인 |
+| 2 | 레이어 재계산 | KV-Cache 활성화 | 0.5일 | TPOT -40% 측정 |
+| 3 | Attention O(n²) | FlashAttention2 설치 | 1일 | 긴 입력 -30% 단축 |
+| 4 | 배치 미활용 | vLLM 서버 구축 | 1.5일 | Throughput +2배 |
+
+
+
+
+
+---
+
+
+
+
+
+## 2. 기능 2: CV 포즈 추정 서비스 분석
+
+<details>
+<summary></summary>
+
+[아키텍처 설계서 wiki 바로가기](https://github.com/100-hours-a-week/1-team-one-wiki/wiki/%5BAI%5D-AI-%EC%95%84%ED%82%A4%ED%85%8D%EC%B2%98-%EB%AA%A8%EB%93%88%ED%99%94)
+
+```
+[사용자 웹캠]
+    ↓ 30 FPS
+[프레임 캡처]
+    ↓
+┌─────────────────────┐
+│ 의사결정: 처리 위치  │
+├─────────────────────┤
+│ Option A: Client    │  [브라우저에서 직접 추론]
+│ Option B: Server    │  [프레임 전송 → 서버 추론]
+└─────────────────────┘
+    ↓
+[포즈 추정 모델]
+    ↓ 17 keypoints
+[자세 평가 로직]
+    ↓
+[점수 계산 & 피드백]
+    ↓
+[실시간 시각화]
+```
+</details>
+
+
+
