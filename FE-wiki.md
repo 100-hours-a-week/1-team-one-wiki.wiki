@@ -4,3 +4,6 @@ fe wiki 입니다.
 ### [[Frontend 기술 스택 선정 과정 및 결론 | FE-기술스택 선정]]
 
 ### [[API 명세서 위해 백엔드에게 전달할 정보 | FE-화면 정보 기반 설계]]
+
+### 유저 플로우 작성
+![유저플로우](https://github.com/user-attachments/assets/b32dd066-9cc7-478b-a270-65802802636d)
