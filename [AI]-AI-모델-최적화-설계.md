@@ -245,7 +245,8 @@ $$C_{server} = \frac{N}{\text{RPH} \times \alpha} \times P_{GPU}$$
 
 
 
-#### 최적화 적용 계획 1. 모델 크기 최적화 (Quantization)
+<details>
+<summary><b>최적화 적용 계획 1. 모델 크기 최적화 (Quantization)</b></summary>
 
 **측정 지표**
 - **VRAM 사용량 비교**: `FP16 vs. INT8`
@@ -266,9 +267,11 @@ $$C_{server} = \frac{N}{\text{RPH} \times \alpha} \times P_{GPU}$$
 3. VRAM 피크 메모리, 최대 배치 크기, 품질 메트릭 측정
 4. Trade-off 분석: `메모리_절감률 vs. 품질_저하율`
 
+</details>
 
 
-#### 최적화 적용 계획 2. Attention 연산 최적화 (FlashAttention2)
+<details>
+<summary><b>최적화 적용 계획 2. Attention 연산 최적화 (FlashAttention2)</b></summary>
 
 **측정 지표**
 - **입력 길이별 Latency 증가율**
@@ -284,9 +287,11 @@ $$C_{server} = \frac{N}{\text{RPH} \times \alpha} \times P_{GPU}$$
 4. 복잡도 그래프 플롯: `log(latency) vs. log(seq_len)` → 기울기 2 → 1로 감소 확인
 5. `길이별 평균 시간 테이블` 작성
 
+</details>
 
 
-#### 최적화 적용 계획 3. 토큰 생성 최적화 (KV-Cache)
+<details>
+<summary><b>최적화 적용 계획 3. 토큰 생성 최적화 (KV-Cache)</b></summary>
 
 **측정 지표**
 - **TPOT 비교 (Cache 미적용 vs. 적용)**
@@ -305,9 +310,11 @@ $$C_{server} = \frac{N}{\text{RPH} \times \alpha} \times P_{GPU}$$
 3. 각 토큰 생성 시점별 타임스탬프 기록: `t_i = time.time()`
 4. TPOT 분포 시각화: 박스 플롯으로 분산 감소 확인
 
+</details>
 
 
-#### 최적화 적용 계획 4. 처리량 최적화 (vLLM Dynamic Batching)
+<details>
+<summary><b>최적화 적용 계획 4. 처리량 최적화 (vLLM Dynamic Batching)</b></summary>
 
 **측정 지표**
 - **Throughput 증가율**
@@ -325,6 +332,8 @@ $$C_{server} = \frac{N}{\text{RPH} \times \alpha} \times P_{GPU}$$
 2. Locust / Python 스크립트로 동시 요청 전송 (threading 사용 - 동시 사용자 10명, 30초간 지속 요청)
 3. 각 케이스별 전체 소요 시간, Throughput, GPU 메트릭 수집
 4. P50/P95/P99 Latency 비교 테이블 작성: `percentile([t_1, ..., t_n], [50, 95, 99])`
+
+</details>
 
 
 
@@ -349,7 +358,7 @@ $$C_{server} = \frac{N}{\text{RPH} \times \alpha} \times P_{GPU}$$
 ## 2. 기능 2: CV 포즈 추정 서비스 분석
 
 <details>
-<summary></summary>
+<summary>[참고] CV 포즈 추정 서비스 기능 흐름도</summary>
 
 [아키텍처 설계서 wiki 바로가기](https://github.com/100-hours-a-week/1-team-one-wiki/wiki/%5BAI%5D-AI-%EC%95%84%ED%82%A4%ED%85%8D%EC%B2%98-%EB%AA%A8%EB%93%88%ED%99%94)
 
@@ -374,6 +383,3 @@ $$C_{server} = \frac{N}{\text{RPH} \times \alpha} \times P_{GPU}$$
 [실시간 시각화]
 ```
 </details>
-
-
-
