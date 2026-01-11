@@ -142,7 +142,67 @@ jobs:
 ## 2. CI 파이프라인 흐름 및 실행 정책
 ### 2.1 CI 파이프라인 다이어그램
 - 아래 다이어그램은 PR 기반 CI 파이프라인의 전체 흐름을 나타냅니다.
-<img width="842" height="378" alt="배포 프로세스 다이어그램 drawio" src="https://github.com/user-attachments/assets/7780e39b-92a3-4899-bcb7-8bcd834e54be" />
+
+```mermaid
+flowchart TD
+
+    classDef trigger fill:#4f46e5,stroke:#4338ca,stroke-width:2px,color:#ffffff,rx:10,ry:10;
+    classDef process fill:#eff6ff,stroke:#3b82f6,stroke-width:2px,color:#1f2937,rx:5,ry:5;
+    classDef decision fill:#fffbeb,stroke:#f59e0b,stroke-width:2px,color:#1f2937,rx:5,ry:5;
+    classDef storage fill:#f3f4f6,stroke:#6b7280,stroke-width:2px,stroke-dasharray: 5 5,color:#1f2937,rx:5,ry:5;
+    classDef fail fill:#fef2f2,stroke:#ef4444,stroke-width:2px,color:#991b1b,rx:5,ry:5;
+    classDef success fill:#ecfdf5,stroke:#10b981,stroke-width:2px,color:#065f46,rx:10,ry:10;
+
+
+    %% --- [다이어그램 구조] ---
+    %% 1. Feature Branch Flow (Push)
+    subgraph Feature_Flow ["Feature Branch (Push)"]
+        direction TB
+        A(["Push to feature/*"]) --> B["Checkout Code"]
+        B --> C{"Lint Check"}
+        
+        C -- Fail --> D["CI Fail / Notify Dev"]
+        C -- Pass --> E["End / Fast Feedback"]
+        
+        note1["ESLint, Checkstyle, Flake8"] -.-> C
+    end
+
+    %% 2. Develop / Main Branch Flow (PR)
+    subgraph PR_Flow ["Develop / Main Branch (PR)"]
+        direction TB
+        F(["PR Open / Sync"]) --> G["Checkout Code"]
+        G --> H{"1. Lint Check"}
+        
+        H -- Fail --> Fail_End["PR Blocked"]
+        H -- Pass --> I{"2. Build & Compile"}
+        
+        I -- Fail --> Fail_End
+        I -- Pass --> J{"3. Test Unit/Integ"}
+        
+        J -- Fail --> Fail_End
+        J -- Pass --> K["4. Artifact Upload"]
+        
+        K --> L[("GitHub Artifacts")]
+        L --> Success_End["CI Success / Merge Ready"]
+        
+    end
+
+    %% --- [연결 및 스타일 적용] ---
+    
+    Feature_Flow -.-> F
+
+    %% 클래스 할당
+    class A,F trigger;
+    class B,G,K process;
+    class C,H,I,J decision;
+    class L storage;
+    class D,Fail_End fail;
+    class E,Success_End success;
+
+    %% --- [서브그래프(카드) 스타일: 흰색 배경 + 둥근 모서리 + 그림자 효과(획)] ---
+    style Feature_Flow fill:#ffffff,stroke:#e5e7eb,stroke-width:3px,rx:20,ry:20,color:#374151
+    style PR_Flow fill:#ffffff,stroke:#e5e7eb,stroke-width:3px,rx:20,ry:20,color:#374151
+```
 
 
 
