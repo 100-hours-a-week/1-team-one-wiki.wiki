@@ -158,7 +158,7 @@ flowchart TD
     %% 1. Feature Branch Flow (Push)
     subgraph Feature_Flow ["Feature Branch (Push)"]
         direction TB
-        A(["Push to feature/*"]) --> B["Checkout Code"]
+        A(["Push to feature"]) --> B["Checkout Code"]
         B --> C{"Lint Check"}
         
         C -- Fail --> D["CI Fail / Notify Dev"]
