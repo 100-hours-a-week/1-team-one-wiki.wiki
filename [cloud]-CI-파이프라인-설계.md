@@ -539,6 +539,84 @@ Python(FastAPI)은 인터프리터 언어로, Java나 Next.js와 달리 컴파�
 - pip 캐싱만 사용: requirements.txt 캐싱
 - 빌드 캐시 불필요: 컴파일 단계가 없어 Frontend/Backend와 달리 추가 빌드 캐싱 미사용
 
+#### 주의할 점
+Pytorch나 TensorFlow 같은 AI 라이브러리는 용량이 매우 크기 때문에 (보통 700MB ~ 2GB 이상), GitHub Actions의 `cache: pip`를 무작정 사용하면 오히려 Cache를 저장하고 복원하는 시간이 패키지 설치 시간보다 더 오래 걸리는 상황이 발생할 수 있습니다.
+- pip install torch를 그냥 하면 CUDA 관련 라이브러리가 포함된 수 GB짜리 버전을 다운로드하기 때문.
+- 더군다나 GitHub Actions의 기본 Runner에는 GPU가 없다.
+- CI에서는 학습이 아니라 코드 문법 검사나 간단한 기능 테스트만 하므로 CPU 버전만 설치하면 캐시 없이도 빠르게 설치 가능.
+
+<details>
+<summary>
+우리가 사용할 `requirements.txt`를 분리하는 방법 외 몇가지 방법들을 찾아봤습니다.
+</summary>
+
+1. CI 스크립트에서 PyTorch만 따로 설치합니다.
+
+```YAML
+steps:
+  - uses: actions/checkout@v4
+  - uses: actions/setup-python@v5
+    with:
+      python-version: '3.11'
+      cache: 'pip' # 일반 라이브러리 캐싱용
+
+  # 1. 무거운 PyTorch는 CPU 버전으로 따로 설치 (캐시 안 타도 됨)
+  - name: Install CPU-only PyTorch
+    run: |
+      pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+
+  # 2. 나머지 의존성 설치
+  - name: Install dependencies
+    run: pip install -r requirements.txt
+```
+
+2. 라이브러리가 다 포함된 Docker 이미지를 사용하면 따로 설치하는 단계가 필요 없어집니다.
+```YAML
+name: AI CI
+on: [push]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    # 이미 PyTorch가 깔려있는 이미지를 사용
+    container: pytorch/pytorch:2.1.0-cuda11.8-cudnn8-runtime
+    
+    steps:
+      - uses: actions/checkout@v4
+      
+      # Python 설정 및 pip install torch 과정 생략 가능!
+      # 프로젝트에 필요한 가벼운 라이브러리만 추가 설치
+      - name: Install other dependencies
+        run: pip install -r requirements.txt --no-cache-dir
+        
+      - name: Run Tests
+        run: pytest
+```
+
+3. 최근에는 `pip`를 대신해 `uv`라는 패키지 매니저가 떠오르고 있습니다. `pip`보다 10~100배 빠르기 때문에, 캐시를 복원하는 시간보다 `uv`로 새로 다운로드해서 설치하는게 더 빠를 수도 있습니다. 사용하는 라이브러리를 확인하고, 실험을 통해 더 빠른 것을 사용하도록 합니다.
+
+```YAML
+steps:
+  - uses: actions/checkout@v4
+  
+  - name: Install uv
+    run: curl -LsSf https://astral.sh/uv/install.sh | sh
+
+  - name: Install dependencies
+    # pip 대신 uv pip 사용 (시스템 파이썬에 설치 시 --system)
+    run: uv pip install --system -r requirements.txt
+```
+
+방법 | 핵심 컨셉 | 장점 (Pros) | 단점 (Cons) 
+-- | -- | -- | -- 
+별도 파일 분리 | requirements-ci.txt를 따로 만듦 | CI에 필요한 것만 명시하므로 가장 가볍고 통제가 쉬움 | 파일이 2개가 되므로 동기화(Sync) 관리가 귀찮음 (버전 불일치 위험) 
+스크립트 설치 | YAML에서 pip install ... --cpu 실행 | 별도 파일 없이 코드 한 줄로 해결 가능| 의존성 덮어쓰기 주의가 필요
+Docker 이미지 | 라이브러리가 포함된 컨테이너 사용 | 초기화 속도 0초 (설치 과정 없음). 로컬/서버/CI 환경 완벽 일치 | 이미지가 너무 크면(수 GB) Image Pull 시간이 오래 걸림
+uv 사용 | pip 대신 초고속 uv 사용 | 압도적인 설치 속도 (캐시 없어도 빠름). 설정이 매우 간단함 | 아직은 낯선 도구.
+
+</details>
+
+
 #### 향후 확장 계획
 Docker 컨테이너화 시에는 Dockerfile 기반 이미지 빌드 후 산출물을 저장하는 단계가 CI에 추가될 예정입니다.
 
