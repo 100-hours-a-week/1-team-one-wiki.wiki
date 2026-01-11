@@ -98,6 +98,11 @@ PR/브랜치 연동 | 네이티브 지원 (Status Check) | Merge Request 연동 
     - Dev 테스트 완료 후 Main으로 직접 병합하는 것이 효율적
 
 ### 1.3 브랜치 구조 및 역할
+
+<img width="752" height="394" alt="CICD브랜치전략 drawio" src="https://github.com/user-attachments/assets/9dacfef8-70f5-4d27-801b-2cd623fd6996" />
+
+<br/>
+
 | 브랜치 이름 | 용도 | 병합 대상 | 브랜치 생성 기준 | CI 트리거 |
 |------------|------|----------|----------------|----------|
 | **`main`** | 운영 배포 기준 브랜치<br/>(Production 환경) | - | - | `pull_request`<br/>(develop → main, hotfix → main ) |
