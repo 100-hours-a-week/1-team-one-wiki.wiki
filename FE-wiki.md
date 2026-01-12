@@ -8,3 +8,5 @@ fe wiki 입니다.
 ## 유저 플로우 작성
 ### [miro 링크](https://miro.com/app/board/uXjVGTfHDUg=/?share_link_id=833034591643)
 ![유저플로우](https://github.com/user-attachments/assets/b32dd066-9cc7-478b-a270-65802802636d)
+
+## 도메인 별 테크 스펙 작성
