@@ -82,3 +82,6 @@ SPOF 위험 (단일 서버 장애 = 전체 중단) | 컨테이너 단위 독립 
 <br/>
 
 # 3. 시스템 구조 및 설계
+## 3.1 아키텍처 다이어그램
+<img width="600" height="600" alt="image" src="https://github.com/user-attachments/assets/a735e720-3e53-4eb2-9d69-a1e8f9a7297a" />
+
