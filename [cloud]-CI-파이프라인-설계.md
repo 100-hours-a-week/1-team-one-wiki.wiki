@@ -99,7 +99,7 @@ PR/브랜치 연동 | 네이티브 지원 (Status Check) | Merge Request 연동 
 
 ### 1.3 브랜치 구조 및 역할
 
-<img width="700" height="374.1" alt="CICD브랜치 전략 drawio" src="https://github.com/user-attachments/assets/6345b8a7-7c2e-4950-a4f1-1810ee6f69f4" />
+<img width="700" height="375" alt="CICD배포파이프라인 drawio" src="https://github.com/user-attachments/assets/e91559b0-484e-4529-bb12-e14d47190125" />
 
    
 <br/>
