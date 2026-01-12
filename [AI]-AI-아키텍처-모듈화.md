@@ -9,7 +9,7 @@
 
 ## 1. AI 서비스 아키텍처
 > 색상 영역: AI 모듈 (모델 추론 및 AI 로직 담당)
-<img alt="Image" src="https://github.com/user-attachments/assets/48a27cdc-1543-4663-9670-4a7d887922aa" />
+<img alt="Image" src="https://github.com/user-attachments/assets/7fdb9580-dab2-4c75-892d-13878fb9b188" />
 
 
 
