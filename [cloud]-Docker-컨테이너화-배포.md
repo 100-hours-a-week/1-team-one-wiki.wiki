@@ -179,6 +179,54 @@ ChromaDB | VectorDB 운동 플래닝 생성 | AI 서버와 함께 인스턴스 �
 ## 3.1 아키텍처 다이어그램
 <img width="800" height="600" alt="image" src="https://github.com/user-attachments/assets/28f00a29-0b77-4d44-91e6-7096e2c1651f" />
 
+### 3.1.1 3-Tier + AI 모델 분리 아키텍처 요약
+본 서비스는 계층별 역할 분리와 확장성을 고려한 3-Tier 아키텍처를 기반으로 설계되었으며, GPU 집약적인 LLM 모델은 외부 클라우드로 분리하였다.
+
+계층 | 위치 | 구성 요소 | 역할
+-- | -- | -- | --
+Web Tier | Private Subnet | Next.js 컨테이너 | 사용자 요청 처리 (SSR/ISR/CSR/SSG)
+App Tier | Private Subnet | Spring Boot, FastAPI 컨테이너 | 비즈니스 로직 및 AI 추론 요청 처리
+Data Tier | Private Subnet | RDS (PostgreSQL), ChromaDB | 데이터 영속성 및 벡터 검색
+LLM Tier | RunPod Serverless (외부) | vLLM (GPU 기반) | 대규모 언어 모델 추론
+
+**보안 설계**:
+
+- 모든 서비스는 Private Subnet에 배치하여 외부 직접 접근 차단
+- ALB를 통한 제어된 인바운드 트래픽만 허용
+- Security Group으로 계층 간 통신 포트 제한 (최소 권한 원칙)
+
+<br/>
+
+### 3.1.2 구성 요소 사용 근거
+#### NAT Gateway
+- **목적**: Private Subnet의 FastAPI 서버가 외부 RunPod 클라우드의 LLM 모델과 통신하기 위해 사용
+  - NAT Gateway는 기본적으로 다른 대안들에 비해 비용이 높은 편이다. 하지만 여러 대안을 검토한 결과, 본 서비스의 요구사항과 확장성을 고려했을 때 NAT Gateway가 가장 합리적인 선택이라 판단했다.
+    - 대안1: NAT Instance 직접 구성
+      - 확장성에 제한, 인스턴스 수가 늘어남에 따라 네트워크 병목 등 운영 부담 증가, 장애 대응 필요
+      - 초기 비용은 비교적 저렴하지만 확장에 따라 NAT Gateway와 차이가 크지 않을 수 있다.
+    - 대안2: Bastion Proxy
+      - 매우 저렴하다. 하지만 그만큼 성능 제한이 크고, SPOF, 복잡한 설정 필요
+    - 대안3: VPC Endpoint/Session Manager 활용
+      - AWS 클라우드 외부와 통신이라 활용 불가
+    - 대안4: Lambda Proxy 활용한 Runpod 통신 → 트래픽 많아질 경우 NAT보다 비용이 높아질 수 있고 초기 설정 복잡도 증가, 무엇보다 이중 콜드 스타트가 되어 성능에 제약이 좀 더 커질 것으로 예상
+  - NAT Gateway는 시간당 프로비저닝 비용과 데이터 처리 비용 두 가지로 구성이되어 트래픽 처리량에 따라 과금이 되는 구조이다.
+    - 현재 본 서비스의 구조상 NAT Gateway를 통해 LLM 모델과 통신하는 횟수는 사용자당 주 1~2회 예상되어 실제 데이터 전송량은 매우 적을 것으로 보인다.
+     - 해당 LLM과의 통신을 제외한 나머지 배포를 위한 외부 통신은 VPC Endpoint(ECR, S3)를 활용해 NAT Gateway의 사용을 최대한 줄이는 방향으로 선택했다.
+  - 트래픽이 많지 않은 상황에서 FastAPI 서버가 증가함에 따라 관리 부담이 커질 수 있는 직접 구성 방식이나, AWS 생태계 외부 서비스라 활용할 수 없는 VPC Endpoint 대신, 다른 지점에서 VPC Endpoint를 적극 활용해 NAT Gateway 사용을 최소화하고 LLM 통신에만 NAT Gateway를 사용하는 것이 확장성과 운영 안정성 측면에서 가장 합리적이라 판단했다.
+
+<br/>
+
+#### CloudFront
+- **목적**: Next.js SSR 페이지 캐싱 및 정적 자산 전송 최적화
+  - 현재 글로벌 서비스를 대상으로 하는 것은 아니다.
+  - 주요 사용 이유
+    - Frontend에서 일부 페이지는 `getServerSideProps` 방식으로 SSR을 진행하는데, 이 방식은 매 요청마다 서버에서 렌더링을 수행하며 Next.js 자체적으로 캐싱을 하지 않는다.
+      - Cache-Control 헤더를 통해 CDN에서 캐시를 제공해야 할 프론트 측 요구사항 존재
+      - SSR 렌더링은 특성상 매번 새롭게 렌더링해야 하기 때문에 트래픽이 순간적으로 몰릴 경우 서버 부하가 급증하고 응답 속도가 과도하게 느려질 수 있다.
+    - SSR 뿐만 아니라 ISR/CSR/SSG 방식을 모두 혼용해서 사용하기 때문에 이러한 다양한 렌더링 방식에서 CloudFront의 캐싱 효율이 매우 높을 것으로 예상된다.
+  - 부가 기능: CDN을 사용함에 따라 SSL/TLS 종료를 앞단에서 처리할 수 있다.
+  - 추가적으로 커뮤니티 기능까지 있는 서비스에서 다중 이미지 지원도 하고 있기에 이를 S3에서 활용하게 되는데 이 역시 추가적으로 CDN을 통해 이미지 전송 속도를 개선하고 S3 데이터 전송 비용도 절감할 수 있다.
+
 ## 3.2 Docker 기반 배포 전략
 ### 3.2.1 이미지 빌드 전략
 
