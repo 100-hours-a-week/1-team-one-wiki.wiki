@@ -290,12 +290,12 @@ $$C_{dedicated} = P_{monthly}$$
 #### 핵심 병목 원인 및 최적화 방법
 > **우선순위 설정 기준**: 긴 입력/출력 시퀀스 + Non-streaming + 크레딧 제약 환경
 
-| 병목 요소 | 우선순위 | 최적화 방법 | 영향 지표 |
-|---------|--------|---------|----------|
-| **LLM 모델 크기** (FP16/FP32 가중치) | 🔴 | **Quantization (INT8/INT4)**: 가중치를 8bit/4bit 정수로 변환 | VRAM 사용량<br>최대 배치 크기 |
-| **Attention Score 행렬** (n×n) | 🔴 | **FlashAttention2**: 타일 기반 메모리 재사용으로 HBM 접근 최소화 | E2E Latency (ms)<br>메모리 대역폭 (Attention 연산 시 메모리 처리량) |
-| **전체 Transformer 레이어 재계산** | 🔴 | **KV-Cache**: Key/Value 텐서 캐싱 | TPOT (ms/token)<br>Attention Score 행렬 연산량 (FLOPs/token) |
-| **배치 미활용** (순차 처리) | 🟠 | **vLLM Dynamic Batching**: 길이가 다른 요청 동적 묶음 | Throughput (req/s)<br>Queuing Time (ms)<br>GPU Utilization (%) |
+| 병목 요소 | 최적화 방법 | 영향 지표 | 우선순위 |
+|---------|---------|----------|--------|
+| **LLM 모델 크기** (FP16/FP32 가중치) | **Quantization (INT8/INT4)**: 가중치를 8bit/4bit 정수로 변환 | VRAM 사용량<br>최대 배치 크기 | 🔴 |
+| **Attention Score 행렬** (n×n) | **FlashAttention2**: 타일 기반 메모리 재사용으로 HBM 접근 최소화 | E2E Latency (ms)<br>메모리 대역폭 (Attention 연산 시 메모리 처리량) | 🔴 |
+| **전체 Transformer 레이어 재계산** | **KV-Cache**: Key/Value 텐서 캐싱 | TPOT (ms/token)<br>Attention Score 행렬 연산량 (FLOPs/token) | 🔴 |
+| **배치 미활용** (순차 처리) | **vLLM Dynamic Batching**: 길이가 다른 요청 동적 묶음 | Throughput (req/s)<br>Queuing Time (ms)<br>GPU Utilization (%) | 🟠 |
 
 
 
@@ -637,12 +637,12 @@ $$C_{dedicated} = P_{monthly}$$
 
 
 #### 핵심 병목 원인 및 최적화 방법
-| 병목 요소 | 우선순위 | 최적화 방법 | 영향 지표 |
-|---------|--------|---------|----------|
-| **추론 복잡도** | 🔴 | **해상도 조정**: 입력 이미지 해상도 축소 | FPS<br>정확도 (PCK) |
-| **모델 크기** | 🟠 | **Quantization (INT8)**: 가중치 양자화 | 모델 크기<br>로딩 시간 |
-| **프레임 처리 빈도** | 🟡 | **프레임 스킵**: 매 N 프레임마다 추론 | FPS (체감)<br>사용자 경험 |
-| **메모리 관리** | 🟡 | **프레임 버퍼 해제**: 사용 완료된 프레임 메모리 즉시 해제 | 메모리 사용량<br>장시간 실행 안정성 |
+| 병목 요소 | 최적화 방법 | 영향 지표 | 우선순위 |
+|---------|---------|----------|--------|
+| **추론 복잡도** | **해상도 조정**: 입력 이미지 해상도 축소 | FPS<br>정확도 (PCK) | 🔴 |
+| **모델 크기** | **Quantization (INT8)**: 가중치 양자화 | 모델 크기<br>로딩 시간 | 🟠 |
+| **프레임 처리 빈도** | **프레임 스킵**: 매 N 프레임마다 추론 | FPS (체감)<br>사용자 경험 | 🟡 |
+| **메모리 관리** | **프레임 버퍼 해제**: 사용 완료된 프레임 메모리 즉시 해제 | 메모리 사용량<br>장시간 실행 안정성 | 🟡 |
 
 
 
