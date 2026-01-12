@@ -135,4 +135,16 @@ ChromaDB | VectorDB 운동 플래닝 생성 | AI 서버와 함께 인스턴스 �
 ## 3.1 아키텍처 다이어그램
 <img width="800" height="600" alt="image" src="https://github.com/user-attachments/assets/28f00a29-0b77-4d44-91e6-7096e2c1651f" />
 
+## 3.2 Docker 기반 배포 전략
+### 3.2.1 이미지 빌드 전략
+
+---
+<br/>
+
+# 4. 모니터링 및 로그 저장 정책
+
+---
+<br/>
+
+# 5. 개선 및 확장 계획
 
