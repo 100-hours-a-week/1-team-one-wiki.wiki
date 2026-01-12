@@ -12,7 +12,7 @@
 | **기능 1: 운동 루틴 추천** | 추천시스템 (VectorDB) + LLM | 서버 (GPU) | 낮음 | 🔴 |
 | **기능 2: 실시간 자세 분석** | CV (포즈 추정) | 클라이언트/서버 결정 필요 | 높음 | 🔴 |
 
-<br>
+<br><br>
 <img alt="Image" src="https://github.com/user-attachments/assets/1366c865-cba1-4dac-90a1-caee1a99a180" />
 <br><br>
 
@@ -48,16 +48,15 @@
 ```
 </details>
 
-
-
-
-
-
 <br>
 
-### 2-1. 의사결정 항목
 
-#### 의사결정 #1: 사용자 임베딩 전략
+
+### 2-1. 의사결정 항목
+<br>
+
+<details>
+<summary><b>의사결정 #1: 사용자 임베딩 전략</b></summary>
 
 | 전략 | 설명 | 장점 | 단점 |
 |------|------|------|------|
@@ -75,14 +74,12 @@
 - **결정 기준**: 구현 복잡도 > 응답 시간 목표 달성 여부 (실시간성 X)
 - **응답 시간 측정**: 3가지 전략별 E2E 응답 시간 비교 측정
 
-
-
-
-
+</details>
 
 <br>
 
-#### 의사결정 #2: 임베딩 모델 선택
+<details>
+<summary><b>의사결정 #2: 임베딩 모델 선택</b></summary>
 
 | 후보 | 파라미터 | 차원 |
 |-----|--------|-----|
@@ -100,15 +97,12 @@
 - **모델별 지표 실험**: 후보 모델별 속도/품질/메모리 동시 측정 및 종합 비교
 - **시각화**: 속도 vs 품질 scatter plot (메모리를 bubble 크기로 표현)
 
-
-
-
-
-
+</details>
 
 <br>
 
-#### 의사결정 #3: VectorDB 선택
+<details>
+<summary><b>의사결정 #3: VectorDB 선택</b></summary>
 
 | 후보 | 특징 | 고려사항 |
 |------|------|----------|
@@ -126,14 +120,12 @@
 - **결정 기준**: 구현 난이도 > 개별 인스턴스 필요 여부 > 검색 속도
 - **후보 DB 테스트**: ChromeDB 검색 속도 측정
 
-
-
-
- 
+</details>
 
 <br>
 
-#### 의사결정 #4: 외부 API vs 자체 모델 서빙
+<details>
+<summary><b>의사결정 #4: 외부 API vs 자체 모델 서빙</b></summary>
 
 | 후보 | 특징 |
 |-----|------|
@@ -212,14 +204,12 @@ $$C_{dedicated} = P_{monthly}$$
   - 트래픽 vs 비용 그래프 (방식별 비용 곡선 비교)
   - 크레딧 한도선 표시 및 각 방식의 최대 처리 가능 요청 수 표기
 
-
-
-
-
+</details>
 
 <br>
 
-#### 의사결정 #5: sLLM 모델 비교
+<details>
+<summary><b>의사결정 #5: sLLM 모델 비교</b></summary>
 
 | 후보 | 파라미터 | 컨텍스트 | VRAM (FP16) | 특징 |
 |-----|---------|---------|------------|------|
@@ -254,7 +244,9 @@ $$C_{dedicated} = P_{monthly}$$
 - **모델별 지표 실험**: 후보 모델별 Latency/VRAM/품질/비용 동시 측정 및 종합 평가
 - **시각화**: Radar chart (품질, Latency, VRAM, 비용)
 
+</details>
 
+<br>
 
 #### 의사결정 작업 계획 (총 5일)
 | 순서 | 의사결정 항목 | 작업 내용 | 소요 시간 | 검증 완료 조건 |
@@ -286,6 +278,7 @@ $$C_{dedicated} = P_{monthly}$$
 | 토큰 생성 | Autoregressive 디코딩 | 매 토큰마다 전체 레이어 재계산 |
 | 요청 처리 | 순차적 단일 요청 처리 | GPU 유휴, 동시 요청 대기 |
 
+<br>
 
 #### 핵심 병목 원인 및 최적화 방법
 > **우선순위 설정 기준**: 긴 입력/출력 시퀀스 + Non-streaming + 크레딧 제약 환경
@@ -299,7 +292,7 @@ $$C_{dedicated} = P_{monthly}$$
 
 
 
-
+<br>
 
 #### 최적화 적용 계획
 
@@ -409,6 +402,7 @@ $$C_{dedicated} = P_{monthly}$$
 </details>
 
 
+<br>
 
 #### 최적화 작업 계획 (총 4일)
 | 순서 | 병목 요소 | 작업 내용 | 소요 시간 | 검증 완료 조건 |
@@ -469,16 +463,11 @@ $$C_{dedicated} = P_{monthly}$$
 
 
 
-
-
-
-
-
-
 ### 2-1. 의사결정: 핵심 아키텍처 선택
 
 
-#### 의사결정 #1: 추론 처리 위치 (Client vs Server)
+<details>
+<summary><b>의사결정 #1: 추론 처리 위치 (Client vs Server)</b></summary>
 
 - **비교 대상**: Client(FE)에서 추론 처리 | Server(BE)에서 추론 처리
 
@@ -500,12 +489,12 @@ $$C_{dedicated} = P_{monthly}$$
   - 디바이스별 FPS 비교 (bar chart)
   - 트래픽 vs 비용 (line chart)
 
+</details>
 
+<br>
 
-
-
-
-#### 의사결정 #2: 포즈 추정 모델 선택
+<details>
+<summary><b>의사결정 #2: 포즈 추정 모델 선택</b></summary>
 
 - **비교 대상**: MediaPipe Pose | YOLOv11n-pose
 
@@ -550,14 +539,12 @@ $$C_{dedicated} = P_{monthly}$$
   - FPS 비교 grouped bar chart
   - 모델별 PCK 비교 bar chart
 
+</details>
 
+<br>
 
-
-
-
-
-
-#### 의사결정 #3: YOLO Export 방법 (YOLO 선택 시)
+<details>
+<summary><b>의사결정 #3: YOLO Export 방법 (YOLO 선택 시)</b></summary>
 
 **비교 대상**: ONNX Runtime | TensorFlow.js | WebGL (Custom) | WASM (ONNXRuntime-web)
 
@@ -583,12 +570,9 @@ $$C_{dedicated} = P_{monthly}$$
 - Export 방법별 평균 추론 시간, 로딩 시간, 메모리 사용량 측정
 - **시각화**: Export 방법별 속도/크기 비교 bar chart
 
+</details>
 
-
-
-
-
-
+<br>
 
 #### 의사결정 작업 계획 (총 3.5일)
 
@@ -602,13 +586,8 @@ $$C_{dedicated} = P_{monthly}$$
 
 
 
-
-
-
 <br>
 <br>
-
-
 
 
 
@@ -633,7 +612,7 @@ $$C_{dedicated} = P_{monthly}$$
 </details>
 
 
-
+<br>
 
 
 #### 핵심 병목 원인 및 최적화 방법
@@ -645,7 +624,7 @@ $$C_{dedicated} = P_{monthly}$$
 | **메모리 관리** | **프레임 버퍼 해제**: 사용 완료된 프레임 메모리 즉시 해제 | 메모리 사용량<br>장시간 실행 안정성 | 🟡 |
 
 
-
+<br>
 
 #### 최적화 적용 계획
 
