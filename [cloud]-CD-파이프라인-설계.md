@@ -244,6 +244,251 @@ Docker 미사용 환경(Java 기준 JAR/Static Files 직접 배포)에 맞춘 �
 
 <br/>
 
+### 프런트엔트 ci-cd.yml 파일 구성 예시
+```yaml
+name: Frontend CI/CD
+
+on:
+  pull_request:
+    types: [opened, synchronize, closed]
+    branches: [dev, main]
+
+jobs:
+  ci:
+    # PR이 열리거나 업데이트될 때 실행 (병합된 경우 제외)
+    if: github.event.action == 'opened' || github.event.action == 'synchronize'
+    runs-on: ubuntu-latest
+    steps:
+      # 1. 코드 체크아웃
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      # 2. Node.js 설정 (캐싱 포함)
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20' # Next.js 호환 버전 (18 or 20 추천)
+          cache: 'npm'
+
+      # 3. 의존성 설치 (Clean Install)
+      - name: Install Dependencies
+        run: npm ci
+
+      # Phase 1: Lint
+      - name: Run Lint
+        run: npm run lint
+        continue-on-error: true
+
+      # Phase 2: Build (Standalone)
+      # next.config.js에 output: 'standalone' 설정 필수
+      - name: Build Next.js
+        run: npm run build
+
+      # Phase 3: Artifact Preparation
+      # Standalone 폴더는 public과 static 폴더를 기본적으로 포함하지 않으므로 수동 복사 필요
+      - name: Bundle Artifacts
+        run: |
+          mkdir -p .next/standalone/public
+          mkdir -p .next/standalone/.next/static
+          
+          # 정적 리소스 복사
+          cp -r public/* .next/standalone/public/
+          cp -r .next/static/* .next/standalone/.next/static/
+          
+          # 압축 (standalone 폴더 내부 내용물만 압축)
+          cd .next/standalone
+          tar -czf ../../frontend.tar.gz .
+
+      # Phase 4: Artifact Upload
+      - name: Upload Build Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-${{ github.sha }}
+          path: frontend.tar.gz
+          retention-days: 7
+          compression-level: 0 # 이미 tar.gz로 압축함
+
+  cd:
+    # PR이 병합(Merged)되었을 때만 실행
+    if: github.event.pull_request.merged == true
+    runs-on: ubuntu-latest
+    steps:
+      # 1. 코드 체크아웃 (태깅용)
+      - name: Checkout Code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # Git Tag 생성 위해 전체 히스토리 필요함
+
+      # 2. Artifact Download (CI에서 빌드한 파일)
+      - name: Download Artifact
+        uses: dawidd6/action-download-artifact@v6
+        # 다른 워크플로우 실행의 Artifact도 다운로드 가능한 커스텀 액션
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          workflow: frontend-ci.yml # Artifact를 생성한 워크플로우 파일명
+          pr: ${{ github.event.pull_request.number }} # PR 번호로 검색
+          workflow_conclusion: success # 성공한 워크플로우만 검색
+          name_is_regexp: true # Artifact 이름을 정규표현식으로 검색, ture는 패턴 매칭 가능
+          name: "frontend-.*"
+          path: ./artifacts
+
+      # 3. 타임스탬프로 파일명 변경
+      - name: Prepare Artifact with timestamp
+        run: |
+          TIMESTAMP=$(date +%Y%m%d%H%M%S)
+          cd artifacts
+          # frontend- 로 시작하는 폴더(아티팩트) 안으로 진입하거나 파일 확인
+          # upload-artifact v4는 압축을 풀어버릴 수도 있고 파일 그대로일 수도 있음. 
+          # 여기서는 tar.gz 단일 파일이므로 바로 찾음
+          
+          TAR_FILE=$(ls *.tar.gz | head -n 1)
+          mv $TAR_FILE ../../frontend-${TIMESTAMP}.tar.gz
+          cd ../..
+          
+          echo "TAR_FILENAME=frontend-${TIMESTAMP}.tar.gz" >> $GITHUB_ENV
+          echo "DEPLOY_TIMESTAMP=$TIMESTAMP" >> $GITHUB_ENV
+
+      # 4. 서버로 전송 (SCP)
+      - name: Transfer Artifact to Server
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.SERVER_HOST }}
+          username: ${{ secrets.SERVER_USER }}
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          port: 22
+          source: "frontend-${{ env.DEPLOY_TIMESTAMP }}.tar.gz"
+          target: "~/frontend/releases/" # 백엔드와 동일하게 releases 폴더 사용
+          strip_components: 0
+
+      # 5. 배포 실행 (SSH + PM2 + Symlink)
+      - name: Deploy via SSH
+        id: deploy
+        uses: appleboy/ssh-action@v1.0.0
+        with:
+          host: ${{ secrets.SERVER_HOST }}
+          username: ${{ secrets.SERVER_USER }}
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          port: 22
+          script: |
+            FRONTEND_DIR="/home/jmkim990226/frontend"
+            RELEASES_DIR="$FRONTEND_DIR/releases"
+            # 압축을 풀 새로운 버전 폴더 (예: releases/v20240101120000)
+            NEW_RELEASE_DIR="$RELEASES_DIR/v${{ env.DEPLOY_TIMESTAMP }}"
+            ARTIFACT_FILE="$RELEASES_DIR/frontend-${{ env.DEPLOY_TIMESTAMP }}.tar.gz"
+            CURRENT_LINK="$FRONTEND_DIR/current"
+
+            echo "1. 새 릴리즈 폴더 생성 및 압축 해제"
+            mkdir -p $NEW_RELEASE_DIR
+            tar -xzf $ARTIFACT_FILE -C $NEW_RELEASE_DIR
+            
+            # 압축 파일은 이제 삭제 (공간 절약)
+            rm $ARTIFACT_FILE
+
+            echo "2. 심볼릭 링크 교체 (Atomic Switch)"
+            # ln -sfn: 심볼릭 링크가 가리키는 곳을 강제로 변경
+            ln -sfn $NEW_RELEASE_DIR $CURRENT_LINK
+
+            echo "3. PM2 Reload (Zero Downtime)"
+            # current 폴더를 기반으로 PM2 실행 (ecosystem.config.js가 있다면 더 좋음)
+            # 처음 배포라면 start, 이미 있으면 reload
+            cd $CURRENT_LINK
+            
+            if pm2 list | grep -q "frontend"; then
+                pm2 reload frontend
+            else
+                # Next.js Standalone 실행 명령
+                # 포트 변경이 필요하면 PORT=3000 환경변수 추가
+                pm2 start server.js --name "frontend"
+            fi
+            
+            echo "4. 배포 상태 확인"
+            pm2 show frontend
+
+            echo "5. 프로세스 안정화 대기"
+            sleep 5
+
+      # 6. Health Check
+      - name: Health Check
+        id: healthcheck
+        uses: appleboy/ssh-action@v1.0.0
+        continue-on-error: true
+        with:
+          host: ${{ secrets.SERVER_HOST }}
+          username: ${{ secrets.SERVER_USER }}
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          port: 22
+          script: |
+            echo "6. Health Check"
+            MAX_RETRY=10
+            RETRY_COUNT=0
+            
+            # Next.js 기본 포트 3000 가정
+            while [ $RETRY_COUNT -lt $MAX_RETRY ]; do
+              if curl -f -s http://localhost:3000 > /dev/null; then
+                echo "Health check passed!"
+                exit 0
+              fi
+              
+              RETRY_COUNT=$((RETRY_COUNT+1))
+              echo "Retry $RETRY_COUNT/$MAX_RETRY..."
+              sleep 5
+            done
+            
+            echo "Health check failed!"
+            pm2 logs frontend --lines 30 --nostream
+            exit 1
+
+      # 7. 태깅 (백엔드와 동일 로직)
+      - name: Create Semantic Version Tag
+        if: steps.healthcheck.outcome == 'success'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          LATEST_TAG=$(git describe --tags --abbrev=0 --match "fe-v*.*.*" 2>/dev/null || echo "fe-v0.0.0")
+          echo "Latest tag: $LATEST_TAG"
+          
+          # Frontend는 태그 구분을 위해 접두어(fe-) 사용 추천
+          VERSION=${LATEST_TAG#fe-v}
+          MAJOR=$(echo $VERSION | cut -d. -f1)
+          MINOR=$(echo $VERSION | cut -d. -f2)
+          PATCH=$(echo $VERSION | cut -d. -f3)
+          
+          PATCH=$((PATCH + 1))
+          NEW_VERSION="fe-v${MAJOR}.${MINOR}.${PATCH}"
+          
+          echo "New version: $NEW_VERSION"
+          
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          
+          git tag -a $NEW_VERSION -m "Frontend Release $NEW_VERSION
+          Deploy Timestamp: ${{ env.DEPLOY_TIMESTAMP }}
+          Commit: ${{ github.sha }}
+          PR: #${{ github.event.pull_request.number }}"
+          
+          git push origin $NEW_VERSION
+          echo "DEPLOY_TAG=$NEW_VERSION" >> $GITHUB_ENV
+
+      # 8. Cleanup Old Releases (백엔드와 동일 로직)
+      - name: Cleanup Old Releases
+        if: steps.healthcheck.outcome == 'success'
+        uses: appleboy/ssh-action@v1.0.0
+        with:
+          host: ${{ secrets.SERVER_HOST }}
+          username: ${{ secrets.SERVER_USER }}
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          port: 22
+          script: |
+            RELEASES_DIR="/home/jmkim990226/frontend/releases"
+            echo "Cleanup old releases in $RELEASES_DIR"
+            
+            cd $RELEASES_DIR
+            # 폴더(vYYYYMMDD...) 기준 정렬 후 5개 남기고 삭제
+            ls -d v* | sort -r | tail -n +6 | xargs -r rm -rf
+```
+
+<br/>
+
 ### 백엔드 ci-cd.yml 파일 구성 예시
 ```yaml
 name: Backend CI/CD 
