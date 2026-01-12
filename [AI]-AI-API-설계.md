@@ -1,6 +1,8 @@
 # AI API 명세서
 
-> RestAPI: [Google Sheet](https://docs.google.com/spreadsheets/d/1r4NZmMe8KqGv96QwOdPSX44H5qY-w8YJR4NU99IVZCA/edit?gid=0#gid=0)
+> RestAPI: [Google Sheet](https://docs.google.com/spreadsheets/d/1r4NZmMe8KqGv96QwOdPSX44H5qY-w8YJR4NU99IVZCA/edit?gid=0#gid=0)  
+> ❗️ 공용 에러 반환 반영 전
+
 
 #### 업데이트 기록
 | Version | Date | Changes |
@@ -14,8 +16,6 @@
 | 1.0.6 | 2024-01-08 | 데이터 스키마 전부 RDB 기준 타입으로 통일 |
 | 1.0.7 | 2024-01-08 | 설문조사 기반 루틴 생성 요청 스키마 작성 완료 |
 | 1.0.8 | 2024-01-12 | 사용자 데이터 추가 |
-
-
 
 
 
@@ -74,7 +74,8 @@
       "question_content": "VARCHAR(500)", // 설문 문항 본문
       "selected_option": "TINYINT"        // 선택지 값 (1 ~ 5)
     }
-  ]
+  ],
+  "user_data": ...
 }
 ```
 
