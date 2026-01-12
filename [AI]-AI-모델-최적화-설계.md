@@ -76,8 +76,6 @@
 
 </details>
 
-<br>
-
 <details>
 <summary><b>의사결정 #2: 임베딩 모델 선택</b></summary>
 
@@ -99,8 +97,6 @@
 
 </details>
 
-<br>
-
 <details>
 <summary><b>의사결정 #3: VectorDB 선택</b></summary>
 
@@ -121,8 +117,6 @@
 - **후보 DB 테스트**: ChromeDB 검색 속도 측정
 
 </details>
-
-<br>
 
 <details>
 <summary><b>의사결정 #4: 외부 API vs 자체 모델 서빙</b></summary>
@@ -205,8 +199,6 @@ $$C_{dedicated} = P_{monthly}$$
   - 크레딧 한도선 표시 및 각 방식의 최대 처리 가능 요청 수 표기
 
 </details>
-
-<br>
 
 <details>
 <summary><b>의사결정 #5: sLLM 모델 비교</b></summary>
@@ -491,8 +483,6 @@ $$C_{dedicated} = P_{monthly}$$
 
 </details>
 
-<br>
-
 <details>
 <summary><b>의사결정 #2: 포즈 추정 모델 선택</b></summary>
 
@@ -540,8 +530,6 @@ $$C_{dedicated} = P_{monthly}$$
   - 모델별 PCK 비교 bar chart
 
 </details>
-
-<br>
 
 <details>
 <summary><b>의사결정 #3: YOLO Export 방법 (YOLO 선택 시)</b></summary>
