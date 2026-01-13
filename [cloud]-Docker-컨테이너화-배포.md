@@ -387,10 +387,9 @@ EXPOSE 8000
 CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
 ```
 
-4. Vector DB Docker Compose
+4. Vector DB (ChromaDB)
 ```YAML
 services:
-  # ChromaDB
   chroma-db:
     image: chromadb/chroma:latest  # 공식 이미지 사용
     container_name: chroma-db
@@ -402,13 +401,187 @@ services:
       - ./chroma_data:/chroma/chroma
     environment:
       - IS_PERSISTENT=TRUE
-    networks:
-      - app-tier
-
-networks:
-  app-tier:
-    driver: bridge
 ```
+
+### 3.2.4 환경별 인프라 전략
+운영 환경과 개발 환경의 논리적 아키텍처 일치성을 보장하기 위해 Docker Compose를 활용하여 AWS VPC 네트워크 구조를 시뮬레이션합니다. (논리적인 구조는 동일하게 하되, 인스턴스의 스펙만 최소화)
+
+1. 환경별 구성 비교
+
+| 구분 | 운영 환경 (Production)| 개발 환경 (Develop / Mini-Prod)| 비고 |
+| -- | -- | -- | -- |
+| 아키텍처 | 3-Tier VPC (Private Subnet) | Docker Networks (Bridge Driver) | 네트워크 격리 정책 사전 검증 |
+| 로드밸런서 | Public ALB | Nginx | 라우팅 규칙 동일화 |
+| 서버 구조 | Multi EC2 + ASG | Single EC2 | 개발 서버는 트래픽 분산이 필요 없음 |
+| 서버 개수 | Auto Scaling (최소 2대 ~ 최대 10대) | Auto Scaling (최대 1대 고정) | 고가용성 필요 없음 |
+| DB | AWS RDS (Multi-AZ) | Docker Container on EC2 | 개발 비용 절감 |
+
+2. 비용 효율화 전략
+
+개발 서버는 업무 시간 외(새벽 2시 ~ 오전 9시)에는 리소스를 점유할 필요가 없으므로, AWS Instance Scheduler나 간단한 Lambda 함수를 사용하여, ASG의 `Desired Capacity`를 0으로 만들고, 아침에는 다시 1로 만든다.
+
+3. 하나의 인스턴스에서 모든 서비스를 실행하는 docker-compose 파일
+```YAML
+version: '3.8'
+
+# [네트워크 시뮬레이션]
+# AWS의 VPC 및 Subnet 격리 효과를 냄
+networks:
+  public_net:  # Public Subnet (외부 노출용)
+    driver: bridge
+  private_net: # Private Subnet (내부 통신용 - FE/BE/AI)
+    driver: bridge
+  data_net:    # DB Subnet (데이터용 - BE/AI/DB)
+    driver: bridge
+
+volumes:
+  postgres_data:
+  chroma_data:
+
+services:
+  # 1. Public ALB Simulation (Nginx)
+  # 외부 요청을 받아 FE와 BE로 라우팅하는 역할
+  alb:
+    image: nginx:alpine
+    container_name: public-alb
+    ports:
+      - "80:80"   # HTTP 요청 수신
+      - "443:443" # HTTPS 요청 수신
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - frontend
+      - backend
+    networks:
+      - public_net
+      - private_net
+
+  # 2. Frontend (Next.js)
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: frontend
+    restart: always
+    environment:
+      # 브라우저용 API 주소 (Public Nginx를 타야 함)
+      - NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL:-http://localhost/api}
+      # SSR용 내부 API 주소 (Docker 내부망으로 백엔드 직통)
+      - INTERNAL_API_URL=http://backend:8080
+    networks:
+      - private_net
+
+  # 3. Backend (Spring Boot)
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: backend
+    restart: always
+    environment:
+      - SPRING_PROFILES_ACTIVE=dev
+      # DB 연결 (Data Net)
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      # AI 서버 연결 (Private Net)
+      - AI_API_URL=http://ai-server:8000
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - private_net # 프론트/AI와 연결
+      - data_net    # DB와 연결
+
+
+  # 4. AI Server (FastAPI)
+  ai-server:
+    build:
+      context: ./ai
+      dockerfile: Dockerfile
+    container_name: ai-server
+    restart: always
+    environment:
+      # 외부 RunPod 연결 (NAT Gateway 역할은 호스트가 수행)
+      - RUNPOD_API_KEY=${RUNPOD_API_KEY}
+      # 벡터 DB 연결 (Data Net)
+      - CHROMA_HOST=chroma-db
+      - CHROMA_PORT=8000
+    networks:
+      - private_net # 백엔드와 연결
+      - data_net    # Chroma와 연결
+
+  # 5. Database (PostgreSQL)
+  postgres:
+    image: postgres:15-alpine
+    container_name: postgres
+    restart: always
+    environment:
+      - POSTGRES_USER=myuser
+      - POSTGRES_PASSWORD=mypassword
+      - POSTGRES_DB=mydb
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U myuser -d mydb"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - data_net
+
+  # 6. Vector DB (ChromaDB)
+  chroma-db:
+    image: chromadb/chroma:latest
+    container_name: chroma-db
+    restart: always
+    volumes:
+      - chroma_data:/chroma/chroma
+    environment:
+      - IS_PERSISTENT=TRUE
+    networks:
+      - data_net
+```
+4. nginx.conf 파일
+```conf
+events {
+    worker_connections 1024;
+}
+
+http {
+    include       mime.types;
+    default_type  application/octet-stream;
+
+    upstream frontend_upstream {
+        server frontend:3000; # Docker Service Name 사용
+    }
+
+    upstream backend_upstream {
+        server backend:8080;  # Docker Service Name 사용
+    }
+
+    server {
+        listen 80;
+        server_name localhost;
+
+        # 1. API 요청은 백엔드로 (Spring Boot)
+        location /api/ {
+            proxy_pass http://backend_upstream;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        }
+
+        # 2. 그 외 모든 요청은 프론트엔드로 (Next.js)
+        location / {
+            proxy_pass http://frontend_upstream;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        }
+    }
+}
+```
+
 
 <br/>
 
