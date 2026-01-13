@@ -200,7 +200,7 @@ LLM Tier | RunPod Serverless (외부) | vLLM (GPU 기반) | 대규모 언어 모
 ### 3.1.2 구성 요소 사용 근거
 #### NAT Gateway
 - **목적**: Private Subnet의 FastAPI 서버가 외부 RunPod 클라우드의 LLM 모델과 통신하기 위해 사용
-  - NAT Gateway는 기본적으로 다른 대안들에 비해 비용이 높은 편이다. 하지만 여러 대안을 검토한 결과, 본 서비스의 요구사항과 확장성을 고려했을 때 NAT Gateway가 가장 합리적인 선택이라 판단했다.
+  - NAT Gateway는 기본적으로 다른 대안들에 비해 비용이 높은 편이다. 먼저 가능한 여러 대안 탐색: 
     - 대안1: NAT Instance 직접 구성
       - 확장성에 제한, 인스턴스 수가 늘어남에 따라 네트워크 병목 등 운영 부담 증가, 장애 대응 필요
       - 초기 비용은 비교적 저렴하지만 확장에 따라 NAT Gateway와 차이가 크지 않을 수 있다.
@@ -211,8 +211,8 @@ LLM Tier | RunPod Serverless (외부) | vLLM (GPU 기반) | 대규모 언어 모
     - 대안4: Lambda Proxy 활용한 Runpod 통신 → 트래픽 많아질 경우 NAT보다 비용이 높아질 수 있고 초기 설정 복잡도 증가, 무엇보다 이중 콜드 스타트가 되어 성능에 제약이 좀 더 커질 것으로 예상
   - NAT Gateway는 시간당 프로비저닝 비용과 데이터 처리 비용 두 가지로 구성이되어 트래픽 처리량에 따라 과금이 되는 구조이다.
     - 현재 본 서비스의 구조상 NAT Gateway를 통해 LLM 모델과 통신하는 횟수는 사용자당 주 1~2회 예상되어 실제 데이터 전송량은 매우 적을 것으로 보인다.
-     - 해당 LLM과의 통신을 제외한 나머지 배포를 위한 외부 통신은 VPC Endpoint(ECR, S3)를 활용해 NAT Gateway의 사용을 최대한 줄이는 방향으로 선택했다.
-  - 트래픽이 많지 않은 상황에서 FastAPI 서버가 증가함에 따라 관리 부담이 커질 수 있는 직접 구성 방식이나, AWS 생태계 외부 서비스라 활용할 수 없는 VPC Endpoint 대신, 다른 지점에서 VPC Endpoint를 적극 활용해 NAT Gateway 사용을 최소화하고 LLM 통신에만 NAT Gateway를 사용하는 것이 확장성과 운영 안정성 측면에서 가장 합리적이라 판단했다.
+     - 해당 LLM과의 통신을 제외한 나머지 배포를 위한 외부 통신은 VPC Endpoint(ECR, S3)를 활용해 NAT Gateway의 사용을 최대한 줄이는 방향으로 선택
+  - 트래픽이 많지 않은 상황에서 FastAPI 서버가 증가함에 따라 관리 부담이 커질 수 있는 직접 구성 방식이나, AWS 생태계 외부 서비스라 활용할 수 없는 VPC Endpoint 대신, 다른 지점에서 VPC Endpoint를 적극 활용해 NAT Gateway 사용을 최소화하고 LLM 통신에만 NAT Gateway를 사용하는 것이 확장성과 운영 안정성 측면에서 가장 합리적이라 판단
 
 <br/>
 
