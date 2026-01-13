@@ -585,7 +585,7 @@ http {
 
 <br/>
 
-### 3.2.4 컨테이너 레지스트리 선정: ECR (AWS Elastic Container Registry)
+### 3.2.5 컨테이너 레지스트리 선정: ECR (AWS Elastic Container Registry)
 #### 목적: Docker 이미지 저장 및 배포를 위한 Private 레지스트리 선택
 컨테이너 기반 배포를 위해서는 빌드된 Docker 이미지를 저장하고 운영 서버에서 pull할 수 있는 레지스트리가 필요하다. 주요 선택지로는 Docker Hub와 AWS ECR이 있으며, 본 서비스는 AWS 인프라 기반으로 구성되어 있어 ECR을 선택
 
