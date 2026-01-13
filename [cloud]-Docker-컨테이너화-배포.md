@@ -294,7 +294,17 @@ LLM Tier | RunPod Serverless (외부) | vLLM (GPU 기반) | 대규모 언어 모
 각 서비스(FE, BE, AI)의 실행 환경을 컨테이너로 격리하여 배포합니다. GitHub Actions CI 파이프라인과 연동하여, 소스 코드 변경 시 자동으로 Docker Image를 빌드하고 레지스트리(ECR)에 푸시하는 전략을 취합니다.
 
 1. 불변 인프라: 한 번 빌드된 이미지는 수정하지 않으며, 설정 변경이 필요할 경우 새 이미지를 빌드하여 교체합니다.
-2. 멀티 스테이징 빌드: 빌드 환경(JDK, Node 등)과 실행 환경(JRE, Slim OS)을 분리하여 최종 이미지 크기를 최소화하고 보안 위협을 줄입니다.
+2. 아티펙트 주입: 빠른 배포를 위해서 CI 서버(GitHub Actions)가 빌드하고 결과물만 Docker에 넣는다.
+3. 전략 비교
+
+| 비교 항목 | 멀티 스테이지 빌드 | 도커 외부에서 빌드 |
+| -- | -- | -- |
+| 동작 방식 | Docker가 소스코드를 받아 내부에서 빌드함 | CI 서버(GitHub Actions)가 빌드하고 결과물만 Docker에 넣음 |
+| 도커 이미지 크기 | 동일함 | 동일함 |
+| CI/CD 속도 | 상대적으로 느림 (Docker 레이어 캐시가 깨지면 처음부터 다운로드) | 매우 빠름 (GitHub Actions 캐시 활용 및 병렬 처리 용이) | 
+| 환경 일관성 | 개발자 PC든 CI 서버든 Docker만 있으면 결과가 똑같음. | CI 서버의 Java/Node 버전과 Docker 실행 환경 버전을 맞춰야 하므로 주의가 필요함 |
+| 디버깅 | Docker 빌드 로그를 봐야 함 | 로컬에서 빌드 테스트하기 쉬움
+
 
 ### 3.2.2 Dockerfile 작성 규칙
 모든 서비스의 Dockerfile은 다음 4가지 최적화 규칙을 준수하여 작성되었습니다.
@@ -302,9 +312,12 @@ LLM Tier | RunPod Serverless (외부) | vLLM (GPU 기반) | 대규모 언어 모
 1. 베이스 이미지 최적화: 
     - 전략: alpine 또는 slim 태그가 붙은 경량화 OS 사용.
     - 선택:
-        - Java: eclipse-temurin:17-jre-alpine (약 170MB 내외)
-        - Node: node:20-alpine (약 50MB 내외)
+        - Java: openjdk:17 (470MB) → temurin:17-jre-alpine (170MB, -64%)
+        - Node: node:20 (1GB) → node:20-alpine (50MB, -95%)
         - Python: python:3.10-slim (Alpine은 Python 휠 빌드 호환성 문제로 인해 Slim 선택)
+    - 효과:
+        - 표준 이미지 대비 평균 70~90%의 용량 절감
+        - ECR 스토리지 비용 절감 및 Auto Scaling 시 노드 초기화(Image Pull) 속도 개선.
 
     - 왜 Alpine인가요?
         - 장점: 이미지 크기가 매우 작아 배포(Pull/Push) 속도가 빠르고, 저장소 비용이 절약됩니다. 또한, OS에 포함된 패키지가 적어 보안 취약점(CVE) 노출 가능성이 줄어듭니다.
@@ -332,27 +345,14 @@ LLM Tier | RunPod Serverless (외부) | vLLM (GPU 기반) | 대규모 언어 모
 | Vector | `chromadb/chroma:latest` | Vector Search <br/> - 임베딩 데이터 저장소 | In: AI Server (Port 8000) <br/> Out: None(폐쇄망) |
 
 ### 3.2.3 서비스별 Dockerfile 상세
+### 3.2.3 서비스별 Dockerfile 상세
 1. Backend (SpringBoot)
 ```DockerFile
-# Build Stage
-FROM gradle:8.5-jdk17-alpine AS builder
-WORKDIR /app
-
-# 1. 소스 코드보다 의존성 파일만 먼저 복사
-COPY build.gradle settings.gradle ./
-RUN gradle dependencies --no-daemon || true
-
-# 2. 소스 코드 복사 및 빌드
-COPY . .
-# 실행 권한 부여 및 빌드 (테스트는 CI에서 수행하므로 여기서는 제외해 속도 향상)
-RUN chmod +x ./gradlew && ./gradlew bootJar -x test --no-daemon
-
-# Run Stage
 FROM eclipse-temurin:17-jre-alpine
 WORKDIR /app
 
-# 3. 빌드 결과물(JAR)만 복사
-COPY --from=builder /app/build/libs/*.jar app.jar
+# 3. CI에서 빌드된 JAR 파일을 바로 복사
+COPY app.jar app.jar
 
 # 4. 보안 및 실행 설정
 # 보안을 위해 nobody 유저 사용
@@ -363,24 +363,6 @@ ENTRYPOINT ["java", "-Djava.security.egd=file:/dev/./urandom", "-jar", "app.jar"
 
 2. Frontend (Next.js Standalone)
 ```DockerFile
-# Stage 1: 의존성 설치 단계
-FROM node:20-alpine AS deps
-WORKDIR /app
-# 패키지 매니저 캐싱을 위해 lock 파일 먼저 복사
-COPY package.json package-lock.json ./ 
-RUN npm ci
-
-# Stage 2: 빌드 단계
-FROM node:20-alpine AS builder
-WORKDIR /app
-COPY --from=deps /app/node_modules ./node_modules
-COPY . .
-
-# Next.js 빌드
-# next.config.js에 output: 'standalone' 설정 필수
-RUN npm run build
-
-# Stage 3: 실행 단계 (최종 이미지)
 FROM node:20-alpine AS runner
 WORKDIR /app
 
@@ -392,11 +374,10 @@ ENV NEXT_TELEMETRY_DISABLED 1
 RUN addgroup --system --gid 1001 nodejs
 RUN adduser --system --uid 1001 nextjs
 
-# 정적 파일과 Standalone 빌드 결과물만 복사 (이미지 경량화)
-# public 폴더와 .next/static 폴더는 standalone에 포함되지 않으므로 수동 복사 필수
-COPY --from=builder /app/public ./public
-COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
-COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
+# CI에서 생성된 Standalone 결과물 폴더들을 그대로 복사
+COPY public ./public
+COPY .next/static ./.next/static
+COPY .next/standalone ./
 
 USER nextjs
 
@@ -473,12 +454,17 @@ services:
 | 아키텍처 | 3-Tier VPC (Private Subnet) | Docker Networks (Bridge Driver) | 네트워크 격리 정책 사전 검증 |
 | 로드밸런서 | Public ALB | Nginx | 라우팅 규칙 동일화 |
 | 서버 구조 | Multi EC2 + ASG | Single EC2 | 개발 서버는 트래픽 분산이 필요 없음 |
-| 서버 개수 | Auto Scaling (최소 2대 ~ 최대 10대) | Auto Scaling (최대 1대 고정) | 고가용성 필요 없음 |
+| 서버 개수 | Auto Scaling (최소 2대 ~ 최대 10대) | Auto Scaling (최소 1대 고정) | 고가용성 필요 없음 |
 | DB | AWS RDS (Multi-AZ) | Docker Container on EC2 | 개발 비용 절감 |
 
 2. 비용 효율화 전략
 
 개발 서버는 업무 시간 외(새벽 2시 ~ 오전 9시)에는 리소스를 점유할 필요가 없으므로, AWS Instance Scheduler나 간단한 Lambda 함수를 사용하여, ASG의 `Desired Capacity`를 0으로 만들고, 아침에는 다시 1로 만든다.
+
+- 월간 예상 비용 비교 (AWS us-east-1 기준)
+    - 운영 서버: ALB($16) + RDS t3.micro($18) + EC2 t3.small 1대($15) + t3.medium 2대($60) ≈ $109/월
+    - 개발 서버: Spot Instance t3.medium 1대($10) + EBS($5) + Scheduling 적용(-30%) ≈ $10.5/월
+    - 인프라 통합 및 Spot 인스턴스 활용을 통해, 월 약 80% 이상의 인프라 비용을 절감할 수 있습니다.
 
 3. 하나의 인스턴스에서 모든 서비스를 실행하는 docker-compose 파일
 ```YAML
