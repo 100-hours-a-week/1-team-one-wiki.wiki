@@ -13,7 +13,7 @@
   - 리소스 경쟁 및 성능 저하 → 특정 서비스의 과부하가 다른 서비스에도 영향을 미치는 구조
 - 환경 일치 및 의존성 관리의 불안정성
   - CI/CD 자동화로 반복 작업과 휴먼 에러는 감소했지만, 서버 환경 자체는 여전히 수동 관리
-    - Java 17, Python 3.13, Node.js, PostgreSQL 등 여러 런타임과 패키지가 직접 설치되어 혼재
+    - Java 17, Python 3.11, Node.js, PostgreSQL 등 여러 런타임과 패키지가 직접 설치되어 혼재
   - 이에 따라 로컬과 운영 환경 간의 차이로 개발 환경에서는 문제 없던 코드가 운영 배포 후 예상하지 못한 실행 오류가 나타나는 경우 발생
 - 3-Tier 구조 도입의 필요성
   - 현재는 Presentation(FE), Application(BE, AI), Data(DB, Cache) 계층이 물리적으로 분리되지 않은 모놀리식 구조
@@ -93,7 +93,7 @@ Docker는 실행 환경을 이미지 단위로 고정함으로써,
 본 서비스에서 앞서 언급한 문제들을 해결하고자 Docker 기반 컨테이너화를 도입하기로 결정했다.
 
 #### 1) 환경의 완전한 표준화 및 일관성
-- **Before**: Python 3.13, Java 17, Node.js 등 서버마다 수동 설치 → 버전 불일치, 경로 문제, 의존성 충돌 빈발
+- **Before**: Python 3.11, Java 17, Node.js 등 서버마다 수동 설치 → 버전 불일치, 경로 문제, 의존성 충돌 빈발
 - **After**: Dockerfile에 모든 의존성을 명시하여 이미지 빌드 → 어디서든 `docker run` 한 번으로 동일한 환경 실행
   - 로컬 개발 환경도 docker-compose up 한 줄로 전체 스택 구동 가능
 
@@ -251,7 +251,7 @@ LLM Tier | RunPod Serverless (외부) | vLLM (GPU 기반) | 대규모 언어 모
 **보안 설계**:
 
 - 모든 서비스는 Private Subnet에 배치하여 외부 직접 접근 차단
-- ALB를 통한 제어된 인바운드 트래픽만 허용
+- ALB를 통한 제어된 인바운드 트래픽만 허용(외부 요청은 CloudFront 및 Public ALB에서 수신)
 - Security Group으로 계층 간 통신 포트 제한 (최소 권한 원칙)
 
 <br/>
@@ -277,13 +277,13 @@ LLM Tier | RunPod Serverless (외부) | vLLM (GPU 기반) | 대규모 언어 모
 <br/>
 
 #### CloudFront
-- **목적**: Next.js SSR 페이지 캐싱 및 정적 자산 전송 최적화
+- **목적**: Next.js SSR 페이지 캐싱 및 정적 자산 전송 개선
   - 현재 글로벌 서비스를 대상으로 하는 것은 아니다.
   - 주요 사용 이유
     - Frontend에서 일부 페이지는 `getServerSideProps` 방식으로 SSR을 진행하는데, 이 방식은 매 요청마다 서버에서 렌더링을 수행하며 Next.js 자체적으로 캐싱을 하지 않는다.
       - Cache-Control 헤더를 통해 CDN에서 캐시를 제공해야 할 프론트 측 요구사항 존재
       - SSR 렌더링은 특성상 매번 새롭게 렌더링해야 하기 때문에 트래픽이 순간적으로 몰릴 경우 서버 부하가 급증하고 응답 속도가 과도하게 느려질 수 있다.
-    - SSR 뿐만 아니라 ISR/CSR/SSG 방식을 모두 혼용해서 사용하기 때문에 이러한 다양한 렌더링 방식에서 CloudFront의 캐싱 효율이 매우 높을 것으로 예상된다.
+    - SSR 뿐만 아니라 ISR/CSR/SSG 방식을 모두 혼용해서 사용하기 때문에 이러한 다양한 렌더링 방식에서 CloudFront의 캐싱을 추가 활용 가능
   - 부가 기능: CDN을 사용함에 따라 SSL/TLS 종료를 앞단에서 처리할 수 있다.
   - 추가적으로 커뮤니티 기능까지 있는 서비스에서 다중 이미지 지원도 하고 있기에 이를 S3에서 활용하게 되는데 이 역시 추가적으로 CDN을 통해 이미지 전송 속도를 개선하고 S3 데이터 전송 비용도 절감할 수 있다.
 
@@ -314,7 +314,7 @@ LLM Tier | RunPod Serverless (외부) | vLLM (GPU 기반) | 대규모 언어 모
     - 선택:
         - Java: openjdk:17 (470MB) → temurin:17-jre-alpine (170MB, -64%)
         - Node: node:20 (1GB) → node:20-alpine (50MB, -95%)
-        - Python: python:3.10-slim (Alpine은 Python 휠 빌드 호환성 문제로 인해 Slim 선택)
+        - Python: python:3.11-slim (Alpine은 Python 휠 빌드 호환성 문제로 인해 Slim 선택)
     - 효과:
         - 표준 이미지 대비 평균 70~90%의 용량 절감
         - ECR 스토리지 비용 절감 및 Auto Scaling 시 노드 초기화(Image Pull) 속도 개선.
@@ -341,7 +341,7 @@ LLM Tier | RunPod Serverless (외부) | vLLM (GPU 기반) | 대규모 언어 모
 | -- | -- | -- | -- |
 | FE | `node:20-alpine` | Next.js Standalone <br/> - `.next/standalone`으로 경량화 실행 <br/> - 정적 리소스 서빙 최적화 | In: ALB (Port 3000) <br/> Out: Backend |
 | BE | `eclipse-temurin:17-jre-alpine` | Spring Boot API <br/> - Graceful Shutdown 적용 <br/> | In: FE (Port 8080) <br/> Out: AI, S3, Postgre RDS (Port 5432) |
-| AI | `python:3.10-slim` | Fast API Server <br/> - LLM(RunPod) 요청 중계 및 전처리 <br/> - 벡터 유사도 기반 연산 <br/> GPU 불필요 (CPU 추론/중계용) | In: BE (Port 8000) <br/> Out: NAT Gateway (RunPod Serverless) |
+| AI | `python:3.11-slim` | Fast API Server <br/> - LLM(RunPod) 요청 중계 및 전처리 <br/> - 벡터 유사도 기반 연산 <br/> GPU 불필요 (CPU 추론/중계용) | In: BE (Port 8000) <br/> Out: NAT Gateway (RunPod Serverless) |
 | Vector | `chromadb/chroma:latest` | Vector Search <br/> - 임베딩 데이터 저장소 | In: AI Server (Port 8000) <br/> Out: None(폐쇄망) |
 
 ### 3.2.3 서비스별 Dockerfile 상세
@@ -390,7 +390,7 @@ CMD ["node", "server.js"]
 
 3. AI Server (Fast API)
 ```DockerFile
-FROM python:3.10-slim AS runner
+FROM python:3.11-slim AS runner
 WORKDIR /app
 
 # CI에서 미리 생성한 가상환경 폴더를 통째로 복사
