@@ -465,7 +465,7 @@ services:
     image: chromadb/chroma:latest  # 공식 이미지 사용
     container_name: chroma-db
     ports:
-      - "8001:8000"
+      - "8000:8000"
     volumes:
       # 컨테이너가 죽어도 데이터가 살아남도록 호스트와 연결
       # 운영 환경에서는 EBS 볼륨 마운트 권장
