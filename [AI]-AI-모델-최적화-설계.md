@@ -160,7 +160,6 @@
 | **단일 bi-encoder** | all-MiniLM-L6-v2 | all-MiniLM-L6-v2 | 경량, 속도 중심 (동일 모델) |
 | **단일 bi-encoder** | multilingual-e5-small | multilingual-e5-small | semantic 표현력 중심 (동일 모델) |
 | **Two-Tower** | all-MiniLM-L6-v2<br>(Low-semantic) | multilingual-e5-small<br>(High-semantic) | 역할 분리 구조 (각 타워 별개 모델) |
-| **Hybrid** | Lightweight embedding | multilingual-e5-small | semantic + 안정성 절충 |
 
 
 ##### 핵심 성능지표 및 검증 방법
