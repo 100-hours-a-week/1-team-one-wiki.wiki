@@ -611,7 +611,7 @@ http {
 ### 4.1 Backend CI/CD with Docker
 - 선정한 레지스트리 ECR 활용
 - 인스턴스 ARM64를 활용하기 위해 QEMU + Buildx 설정 추가
-- ASG Instance Refresh 활용
+- ASG Instance Refresh 활용 (무중단 배포 포함)
 
 ```yaml 
 name: Backend CI/CD with Docker
