@@ -409,13 +409,39 @@ networks:
   app-tier:
     driver: bridge
 ```
+
+<br/>
+
+### 3.2.4 컨테이너 레지스트리 선정: ECR (AWS Elastic Container Registry)
+#### 목적: Docker 이미지 저장 및 배포를 위한 Private 레지스트리 선택
+컨테이너 기반 배포를 위해서는 빌드된 Docker 이미지를 저장하고 운영 서버에서 pull할 수 있는 레지스트리가 필요하다. 주요 선택지로는 Docker Hub와 AWS ECR이 있으며, 본 서비스는 AWS 인프라 기반으로 구성되어 있어 ECR을 선택
+
+비교 항목 | Docker Hub | ECR
+-- | -- | --
+비용 | $40+/월 (NAT Gateway 필요) | $8+/월 (VPC Endpoint)
+인증 방식(보안) | Docker 로그인 (Username/Password) | IAM Role 기반 자동 인증 및 세밀한 제어 가능
+성능 | 인터넷 경유 (느림) | AWS 내부 네트워크 (빠름)
+보안 | Public 인터넷 노출 | VPC 내부, 완전 격리
+
+    
+#### 선정 근거: 
+
+- ECR은 VPC Endpoint를 통해 Private Subnet에서 직접 접근할 수 있어 NAT Gateway 없이도 안전하고 빠르게 이미지를 관리할 수 있다.
+- IAM Role 기반 인증으로 별도의 Docker 로그인 없이 자동 인증되며, 이미지 취약점 스캔도 기본 제공된다.
+- 특히 앞서 NAT Gateway 선정에서 설명한 것처럼, NAT Gateway를 RunPod LLM 통신에만 사용하고 Docker 이미지 배포는 VPC Endpoint로 완전히 분리하여 NAT 사용을 최소화할 수 있는 방향으로 비용과 보안을 모두 고려한다.
+
+
 ---
 <br/>
 
-# 4. 모니터링 및 로그 저장 정책
-
----
-<br/>
-
-# 5. 개선 및 확장 계획
+# 4. 개선 및 확장 계획
+### 1) **실시간 모니터링 및 알림 체계 강화**
+  - **Prometheus, Grafana, Sentry** 등 도입해 서비스/인프라 상태 실시간 모니터링
+    - 로그/메트릭 데이터 수집·분석을 통한 지속적 개선
+  - 장애·오류 발생 시 Slack/Discord 등으로 즉시 알림
+### 2) **Kubernetes 기반 오케스트레이션 도입**
+  - 컨테이너 수 증가/트래픽 확장 대응 → **kubeadm/ECS/EKS** 등 매니지드 K8s 도입 고려
+  - 자동화된 배포/스케일링/롤링 업데이트/장애 복구 등 본격적인 **클라우드 네이티브 아키텍처** 구축
+### 3) **GitOps**
+  - **ArgoCD, Helm** 등 GitOps 도구로 모든 배포/설정 자동화
 
