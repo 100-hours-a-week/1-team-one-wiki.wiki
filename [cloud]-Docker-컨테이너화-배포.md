@@ -345,7 +345,6 @@ LLM Tier | RunPod Serverless (외부) | vLLM (GPU 기반) | 대규모 언어 모
 | Vector | `chromadb/chroma:latest` | Vector Search <br/> - 임베딩 데이터 저장소 | In: AI Server (Port 8000) <br/> Out: None(폐쇄망) |
 
 ### 3.2.3 서비스별 Dockerfile 상세
-### 3.2.3 서비스별 Dockerfile 상세
 1. Backend (SpringBoot)
 ```DockerFile
 FROM eclipse-temurin:17-jre-alpine
@@ -358,6 +357,7 @@ COPY app.jar app.jar
 # 보안을 위해 nobody 유저 사용
 USER nobody
 
+# urandom을 사용해 서버 시작 속도를 단축
 ENTRYPOINT ["java", "-Djava.security.egd=file:/dev/./urandom", "-jar", "app.jar"]
 ```
 
@@ -390,27 +390,11 @@ CMD ["node", "server.js"]
 
 3. AI Server (Fast API)
 ```DockerFile
-# Stage 1: 의존성 빌드 단계
-FROM python:3.10-slim AS builder
-WORKDIR /app
-
-# 컴파일러 등 빌드 도구 설치 (필요한 경우에만 주석 해제)
-# RUN apt-get update && apt-get install -y build-essential
-
-# 가상 환경 생성 (최종 이미지로 통째로 복사하기 위함)
-RUN python -m venv /opt/venv
-ENV PATH="/opt/venv/bin:$PATH"
-
-# 의존성 파일 먼저 복사 (레이어 캐싱)
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
-
-# Stage 2: 실행 단계
 FROM python:3.10-slim AS runner
 WORKDIR /app
 
-# 빌드 단계에서 만든 가상환경만 가져옴 (이미지 크기 최적화)
-COPY --from=builder /opt/venv /opt/venv
+# CI에서 미리 생성한 가상환경 폴더를 통째로 복사
+COPY venv /opt/venv
 ENV PATH="/opt/venv/bin:$PATH"
 
 # 소스 코드 복사
