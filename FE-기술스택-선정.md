@@ -365,7 +365,7 @@ npmtrends 와 프론트엔드 생태계에서의 라이브러리/프레임워크
 ## 15 → 16 주요 변경 사항 (page router)
 
 - 번들러 기본값이 turbopack 으로 변경
-- middleware.ts 가 proxy.ts 로 변경되었으며, 실행 되는 런타임이 edge 중심에서 node.js runtime 으로 고정.
+- middleware.ts 가 proxy.ts 로 변경되었으며, 실행 되는 런타임이 edge 런타임에서 node.js runtime 으로 고정.
 - 레거시 기능 정리 (runtime config 제거, amp 제거)
 
 Next.js 16 의 버전 요구사항
@@ -379,6 +379,7 @@ Next.js 16 의 버전 요구사항
     - 구형 브라우저에서는 서비스 문제 발생 가능
     - 최신 버전인 경우 호환 문제 가능
     - proxy.ts (middleware.ts) 관련 이슈 리포트 존재
+    - proxy.ts 로 인증 가드 기능 사용 시 edge 에서 계산할 대보다 원본 호출을 줄이기 어렵다.
 - 하지만, 우리 서비스는 모바일 최적화 서비스이기 때문에 업데이트가 더욱 강제되어 문제가 없을 것으로 예상
 - 최근 보안 관련 문제가 발생했기 때문에 최신 버전으로 지속적으로 업데이트 하는 것이 좋을 것이라고 판단
 - 운영 규칙:
