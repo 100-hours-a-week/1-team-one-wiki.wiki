@@ -230,8 +230,185 @@ LLM Tier | RunPod Serverless (외부) | vLLM (GPU 기반) | 대규모 언어 모
 <br/>
 
 ## 3.2 Docker 기반 배포 전략
-### 3.2.1 이미지 빌드 전략
+### 3.2.1 개요 및 이미지 빌드 전략
+각 서비스(FE, BE, AI)의 실행 환경을 컨테이너로 격리하여 배포합니다. GitHub Actions CI 파이프라인과 연동하여, 소스 코드 변경 시 자동으로 Docker Image를 빌드하고 레지스트리(ECR)에 푸시하는 전략을 취합니다.
 
+1. 불변 인프라: 한 번 빌드된 이미지는 수정하지 않으며, 설정 변경이 필요할 경우 새 이미지를 빌드하여 교체합니다.
+2. 멀티 스테이징 빌드: 빌드 환경(JDK, Node 등)과 실행 환경(JRE, Slim OS)을 분리하여 최종 이미지 크기를 최소화하고 보안 위협을 줄입니다.
+
+### 3.2.2 Dockerfile 작성 규칙
+모든 서비스의 Dockerfile은 다음 4가지 최적화 규칙을 준수하여 작성되었습니다.
+
+1. 베이스 이미지 최적화: 
+    - 전략: alpine 또는 slim 태그가 붙은 경량화 OS 사용.
+    - 선택:
+        - Java: eclipse-temurin:17-jre-alpine (약 170MB 내외)
+        - Node: node:20-alpine (약 50MB 내외)
+        - Python: python:3.10-slim (Alpine은 Python 휠 빌드 호환성 문제로 인해 Slim 선택)
+
+    - 왜 Alpine인가요?
+        - 장점: 이미지 크기가 매우 작아 배포(Pull/Push) 속도가 빠르고, 저장소 비용이 절약됩니다. 또한, OS에 포함된 패키지가 적어 보안 취약점(CVE) 노출 가능성이 줄어듭니다.
+        - 단점: 표준 C 라이브러리인 glibc 대신 musl-libc를 사용합니다. 이로 인해 C/C++ 바인딩이 필요한 일부 라이브러리(예: Python의 Numpy, Java의 일부 네이티브 라이브러리)에서 호환성 문제나 성능 저하가 발생할 수 있습니다.
+        - 대안: 호환성 문제가 발생하면 Debian Slim 이미지를 선택합니다. (자네가 AI 서버에 slim을 쓴 것은 아주 적절한 판단입니다.)
+
+
+2. 레이어 캐싱 효율화: 의존성 파일(`package.json`, `build.gradle`)을 먼저 복사(COPY)하여 라이브러리 설치 레이어를 캐싱하고, 소스 코드는 나중에 복사하여 빌드 속도 향상.
+
+2. 레이어 캐싱 효율화
+    - 전략: 변경이 잦은 소스 코드(COPY . .)보다 변경이 적은 의존성 파일(package.json, build.gradle)을 먼저 COPY 및 설치합니다.
+    - 효과: 소스 코드 한 줄만 수정해서 재배포할 때, 의존성 설치 단계를 건너뛰고 캐시를 사용하여 빌드 속도를 획기적으로 단축합니다.
+
+3. 보안 및 권한 관리 (Security Context)
+    - 전략: 컨테이너 내부에서 root 권한 사용을 제한합니다.
+    - 적용: nobody (Java), nextjs (Node) 등 권한이 제한된 유저를 생성 및 할당하여 컨테이너 탈취 시 호스트 시스템으로의 피해 확산을 방지합니다.
+
+4. 서비스 별 컨테이너 명세
+
+| 구분 | 컨테이너 이미지 | 역할 및 주요 설정 | 통신 방식 |
+| -- | -- | -- | -- |
+| FE | node:20-alpine | Next.js Standalone <br/> - `.next/standalone`으로 경량화 실행 <br/> - 정적 리소스 서빙 최적화 | In: ALB (Port 3000) <br/> Out: Backend |
+| BE | `eclipse-temurin:17-jre-alpine` | Spring Boot API <br/> - Graceful Shutdown 적용 <br/> | In: Internal ALB (Port 8080) <br/> Out: AI, S3, Postgre RDS (Port 5432) |
+| AI | `python:3.10-slim` | Fast API Server <br/> - LLM(RunPod) 요청 중계 및 전처리 <br/> - 벡터 유사도 기반 연산 <br/> GPU 불필요 (CPU 추론/중계용) | In: BE (Port 8000) <br/> Out: NAT Gateway (RunPod Serverless) |
+| Vector | `chromadb/chroma:latest` | Vector Search <br/> - 임베딩 데이터 저장소 | In: AI Server (Port 8000) <br/> Out: None(폐쇄망) |
+
+### 3.2.3 서비스별 Dockerfile 상세
+1. Backend (SpringBoot)
+```DockerFile
+# Build Stage
+FROM gradle:8.5-jdk17-alpine AS builder
+WORKDIR /app
+
+# 1. 소스 코드보다 의존성 파일만 먼저 복사
+COPY build.gradle settings.gradle ./
+RUN gradle dependencies --no-daemon || true
+
+# 2. 소스 코드 복사 및 빌드
+COPY . .
+# 실행 권한 부여 및 빌드 (테스트는 CI에서 수행하므로 여기서는 제외해 속도 향상)
+RUN chmod +x ./gradlew && ./gradlew bootJar -x test --no-daemon
+
+# Run Stage
+FROM eclipse-temurin:17-jre-alpine
+WORKDIR /app
+
+# 3. 빌드 결과물(JAR)만 복사
+COPY --from=builder /app/build/libs/*.jar app.jar
+
+# 4. 보안 및 실행 설정
+# 보안을 위해 nobody 유저 사용
+USER nobody
+
+ENTRYPOINT ["java", "-Djava.security.egd=file:/dev/./urandom", "-jar", "app.jar"]
+```
+
+2. Frontend (Next.js Standalone)
+```DockerFile
+# Stage 1: 의존성 설치 단계
+FROM node:20-alpine AS deps
+WORKDIR /app
+# 패키지 매니저 캐싱을 위해 lock 파일 먼저 복사
+COPY package.json package-lock.json ./ 
+RUN npm ci
+
+# Stage 2: 빌드 단계
+FROM node:20-alpine AS builder
+WORKDIR /app
+COPY --from=deps /app/node_modules ./node_modules
+COPY . .
+
+# Next.js 빌드
+# next.config.js에 output: 'standalone' 설정 필수
+RUN npm run build
+
+# Stage 3: 실행 단계 (최종 이미지)
+FROM node:20-alpine AS runner
+WORKDIR /app
+
+ENV NODE_ENV production
+# 텔레메트리(정보수집) 비활성화
+ENV NEXT_TELEMETRY_DISABLED 1
+
+# 보안을 위해 non-root 유저 생성 및 사용
+RUN addgroup --system --gid 1001 nodejs
+RUN adduser --system --uid 1001 nextjs
+
+# 정적 파일과 Standalone 빌드 결과물만 복사 (이미지 경량화)
+# public 폴더와 .next/static 폴더는 standalone에 포함되지 않으므로 수동 복사 필수
+COPY --from=builder /app/public ./public
+COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
+COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
+
+USER nextjs
+
+EXPOSE 3000
+ENV PORT 3000
+
+# server.js가 Standalone 모드의 진입점임
+CMD ["node", "server.js"]
+```
+
+3. AI Server (Fast API)
+```DockerFile
+# Stage 1: 의존성 빌드 단계
+FROM python:3.10-slim AS builder
+WORKDIR /app
+
+# 컴파일러 등 빌드 도구 설치 (필요한 경우에만 주석 해제)
+# RUN apt-get update && apt-get install -y build-essential
+
+# 가상 환경 생성 (최종 이미지로 통째로 복사하기 위함)
+RUN python -m venv /opt/venv
+ENV PATH="/opt/venv/bin:$PATH"
+
+# 의존성 파일 먼저 복사 (레이어 캐싱)
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+# Stage 2: 실행 단계
+FROM python:3.10-slim AS runner
+WORKDIR /app
+
+# 빌드 단계에서 만든 가상환경만 가져옴 (이미지 크기 최적화)
+COPY --from=builder /opt/venv /opt/venv
+ENV PATH="/opt/venv/bin:$PATH"
+
+# 소스 코드 복사
+COPY . .
+
+# 실행 권한이 필요하다면 설정 (보통 Python은 불필요하지만 명시적으로 써놓기도 함)
+# RUN chmod +x main.py
+
+# 환경변수 설정 (버퍼링 없이 로그 즉시 출력)
+ENV PYTHONUNBUFFERED=1
+
+EXPOSE 8000
+
+# 실행 명령
+CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
+```
+
+4. Vector DB Docker Compose
+```YAML
+services:
+  # ChromaDB
+  chroma-db:
+    image: chromadb/chroma:latest  # 공식 이미지 사용
+    container_name: chroma-db
+    ports:
+      - "8000:8000"
+    volumes:
+      # 컨테이너가 죽어도 데이터가 살아남도록 호스트와 연결
+      # 운영 환경에서는 EBS 볼륨 마운트 권장
+      - ./chroma_data:/chroma/chroma
+    environment:
+      - IS_PERSISTENT=TRUE
+    networks:
+      - app-tier
+
+networks:
+  app-tier:
+    driver: bridge
+```
 ---
 <br/>
 
