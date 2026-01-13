@@ -22,10 +22,10 @@
     → 알림이 있어야 접속해서 기능을 쓰는 구조이다.
     
 - 핵심 기능
-    - **스트레칭 측정(카메라/MediaPipe)**: 실시간 동작 감지/타이머/판정 로직
-    - **통계(일·주·월 갱신)**
-    - **커뮤니티(게시글/썸네일/무한스크롤)**
-    - **리더보드(배치 기반)**
+    - 스트레칭 측정(카메라/MediaPipe): 실시간 동작 감지/타이머/판정 로직
+    - 통계(일·주·월 갱신)
+    - 커뮤니티(게시글/썸네일/무한스크롤)
+    - 리더보드(일일 배치 기반)
 
 ## 1-2. 구조적 문제: “유저가 상시로 머무를 이유가 약함”
 
@@ -35,22 +35,22 @@
     
 - 그래서 유저가 떠나지 않게 만들기 위해
     
-    ⇒ **로딩 속도 개선(UX)**을 최우선 지표로 둔다.
+    ⇒ 로딩 속도 개선을 통한 유저 경험 향상을 최우선 지표로 둔다.
     
 
-## 1-3. 유입 전략의 강화(전환점)
+## 1-3. 유입 전략의 강화
 
 초기에는 “로그인 기반 서비스이므로 SEO 중요도가 낮다”는 가정이 있었다.
 
-하지만 이후 목표가 명확해졌다:
+하지만 이후 유저 관점과 비즈니스 측면을 고려해본 결과, 기획에서 변경점이 있었다. 
 
 - **메인 기능(스트레칭/개인화)은 로그인 기반이라 SEO 우선순위가 낮다.**
-- 다만 **유입면(커뮤니티/랜딩/리더보드 공개 영역)** 은 공개 콘텐츠로 운영하며,
+- 다만 **유입면(커뮤니티/랜딩)**은 공개 콘텐츠로 운영하며, 커뮤니티 글과 랜딩페이지를 통해 seo 를 통해 유저를 유입시키도록 한다.
     
     이 영역은 **SEO/SSG/ISR을 적극 고려**한다.
     
 
-> 이 지점이 “CSR-only로 가도 된다”에서 “공개 유입면은 SSR/SSG/ISR 고려해야 한다”로 넘어가는 핵심 전환점이다.
+> 커뮤니티 페이지와 상세글 페이지가 공개 페이지로 변경되면서 SEO 가 프레임워크 선정의 중요한 기준이 되었다.
 > 
 
 ---
@@ -63,9 +63,86 @@
 - 오류를 사전에 잡기 위함
 - “AI 친화적”(생산성/리팩토링/정적 분석 측면)
 
+# Javascript
+
+- jsDoc 와 함께 사용 시 데이터 구조 설계 가능
+- 하지만, 프로젝트 복잡도가 올라가면 ts 와 달리 안정성을 보장하기 어려워 진다.
+    - ts 와 달리 타입을 강제할 수 없다.
+    - ts 에 비해 지원 문법에 한계가 있다.
+
 결론: **TypeScript**
 
 ---
+
+# 2.1) 라이브러리 선택
+
+## 2-1. 라이브러리 선택 기준 (프로젝트 기반)
+
+1. CSR 을 안정적으로 지원해주는지
+    1. 우리 프로젝트는 CSR 위주의 동적, 개인화 컨텐츠가 중요하기 때문에 이 지점에서 렌더링 성능을 효과적으로 통제할 수 있는 라이브러리가 필요하다. 
+2. 장기 유지보수 안정성
+    1. 버전 업데이트 시 큰 비용을 요구하면 안된다. 
+    2. 큰 생태계로 문제 발생 시 해결할 레퍼런스가 충분해야 한다. 
+
+## 2-2. 라이브러리 선택 후보
+
+npmtrends 와 프론트엔드 생태계에서의 라이브러리/프레임워크 발전 가능성을 고려해서 react, vue, svelte 를 후보로 선정했다. 
+
+| 항목 | React | Vue | Svelte |
+| --- | --- | --- | --- |
+| UI 모델(핵심 패러다임) | **UI = state의 함수**. 렌더는 “순수(pure)”하게, 부수효과는 render 밖에서 처리  | **반응성(reactivity) 추적**으로 필요한 업데이트만 갱신. 상태는 Proxy 기반 reactive/ref  | **컴파일러 기반**. 빌드 타임에 DOM 업데이트 코드 생성(VDOM 비교 비용을 줄이는 방향) |
+| 반응성(상태 변화 전파) | state 변경 → 컴포넌트 함수 재실행(재렌더) | reactive/ref 읽기·쓰기 추적(Proxy) → 관련 effect/렌더 갱신  | Svelte 5는 runes($state/$derived/$effect)로 반응성을 명시  |
+| “규칙으로 통제” 난이도 | 훅 규칙/순수 렌더 원칙이 강해서 팀 표준 만들기 쉬움  | 반응성 “자동 추적”의 장점이 있지만, 추적 범위 설계가 중요  | 코드가 짧아지기 쉽지만, Svelte 5 전환(룬즈) 표준을 팀이 명확히 잡아야 함  |
+| CSR 운영 안정성 (라우팅/로딩/디버깅/관측) | CSR 운영 안정성 (라우팅/로딩/디버깅/관측) | CSR 운영 안정성 (라우팅/로딩/디버깅/관측) | CSR 운영 안정성 (라우팅/로딩/디버깅/관측) |
+
+결론적으로는, react 를 선택하도록 한다. 
+
+이유 : 
+
+- 큰 생태계로 pwa, mediapipe 와 같은 기능과 결합 시 관련 레퍼런스가 많음
+- 공식 문서가 잘 되어 있어 이를 기반으로 표준 규칙을 만들기가 쉬움 (ex. 순수 함수 원칙, 훅 규칙)
+- 개발자가 react 에 익숙하기 때문에 빠르게 규칙을 잡고 mvp 를 만들기 쉬움
+- react 의 경우 버전 히스토리가 가장 촘촘하고, 패치가 많이 나와 라이브러리 마이그레이션 측면에서 용이하다.
+    - 스벨트는 마이그레이션에서 큰 편차가 존재하기도 했다. (반응성 모델 변경 runes 가 5 버전에서 등장함)
+
+## 2-3. 라이브러리 버전
+
+### 라이브러리 버전 선택 원칙
+
+- 프로덕션 레벨에서 실험실 기능은 사용하지 않을 것을 인지하고, stable 버전 기능으로 라이브러리 버전을 검토한다.
+- 최신 LTS 버전을 최우선적으로 검토하되 (추후 버전업 시 문제 발생 가능성을 줄이기 위해), 버전 검토 후 안정성 / 프로젝트 사용 기능과의 호환성을 고려해 라이브러리 버전을 선정한다.
+- 추후 버전업 시, 업그레이드 준비용 (브릿지 버전)을 우선적으로 도입 후, 문제 가능성을 확인 후 업그레이드 한다. 이 때, 리액트 마이그레이션 가이드를 반드시 확인하도록 한다.
+
+## 리액트 17 → 18
+
+- concurrent renderer 도입
+    - createRoot 점진적 도입
+- automatic batching 도입
+- transition hook 으로 덜 급한 업데이트 우선순위 조정 가능
+
+렌더링 엔진 / 성능 모델이 변경됨
+
+## 리액트 18 → 19
+
+- 폼제출/뮤테이션 Actions 로 표준화
+- useOptimistic 훅으로 낙관적 업데이트 지원
+- use api 를 통해 리소스를 렌더 밖에서 만든 후 렌더에서 use 로 읽어올 수 있게 됨
+    - 이를 통해 앱레벨에서의 promise 캐시가 가능
+- forwardRef 대신 ref 를 prop 처럼 넘기기 가능
+- react compiler 안정화
+
+렌더링 엔진이 변경되지는 않았고, 기능 추가 / 변경 위주의 업데이트
+
+## 결론
+
+19버전을 사용하되, RSC 보안 이슈가 있던 버전이 아닌, 패치 버전을 사용하도록 한다. 
+
+(19.2.3 LTS 버전을 사용하도록 한다. 보안 이슈가 있던 지금, 최신 패치 버전 사용이 안전하다고 생각했기 때문이다.)
+
+선정 이유는 다음과 같다. 
+
+- 유지보수를 위해 최신 버전을 최우선으로 고려한다.
+- 19 버전은 기능 추가 / 안정화 / 기존 기능 정리 와 같은 기능 업데이트 위주이기 때문에, 사용해도 안전할 것이라고 예상했다. (그렇기 때문에 굳이 버전 다운을 선택하지 않았다.)
 
 # 3) 렌더링/캐싱 전략(페이지 성격 기반) — 프레임워크 판단의 기준
 
@@ -92,7 +169,7 @@
 
 ## 3-2. 무한스크롤(커뮤니티) UX vs SEO 충돌 해결
 
-커뮤니티는 유입면이므로 SEO가 필요하지만, 동시에 UX로 무한스크롤도 필요하다.
+커뮤니티는 유입면이므로 SEO가 필요하지만, 동시에 모바일 유저들의 UX 를 고려한 무한스크롤도 필요하다.
 
 따라서 다음처럼 분리한다:
 
@@ -109,7 +186,7 @@
 
 # 4) 프레임워크 선택의 고민 과정(Decision Log)
 
-## 4-1. 초기 판단: React + Vite가 더 적절할 수 있다
+## 4-1. 초기 판단: React + Vite가 더 적절할 수 있다 (커뮤니티 공개로 기획 변경 이전)
 
 ### MediaPipe의 무게(핵심 근거)
 
@@ -124,18 +201,17 @@
 
 ### “랜딩만 SEO”라면 Next는 오버스펙일 수 있다
 
+- 우리 서비스는 개인화/동적 컨텐츠가 많은 서비스이다.
 - 랜딩만 SEO를 할 거라면
     
     Next로 SSR/SSG를 얹고 나머지를 CSR로 두는 건 오버스펙일 수 있음
     
+    - vite 에서도 SSR 옵션을 제공하고 있음을 확인했다. https://ko.vite.dev/guide/ssr
 - Next 장점(prelink/prefetch)은
     - TanStack Query prefetch + 서비스워커 캐시로 대체할 수 있다고 보았음
-- 대다수 페이지가 개인화/실시간이면 SSR로 얻는 이득이 제한적이고
-    
-    캐시가 안 먹으면 오히려 서버 부담이 커질 수 있다고 판단했음
-    
+- 대다수 페이지가 개인화/실시간이면 SSR/ISR/SSG로 얻는 이득이 제한적이고 오히려 서버 부담이 커질 수 있다고 판단했음
 
-## 4-2. 전환점: “유저 유입/유저 친화” 관점 강화
+## 4-2. 전환점: “유저 유입/유저 친화” 관점 강화를 위한 기획 수정
 
 - 알림 기반 서비스 특성상, 알림 외 시간에 유저가 머무를 이유가 약함
 - CSR-only는 유저 네트워크/기기 성능에 의존하게 되어 유저 친화성이 떨어질 수 있음
@@ -151,23 +227,22 @@
 
 ## 5-1. 우려
 
-- 배포 후 로깅 추적 어려움
-    - 기본 로깅이 개발 환경에만 활성화되어 배포 환경에서 문제 추적이 어려움
 - 추상화 레이어가 많아 복잡성이 증가, 디버깅 어려움
-    - 불필요한 리페칭
-    - page router 의 getServerSideProps(ssr) 의 경우 이동/요청마다 서버 실행
-        - ⇒ 이 부분은 rrv7 에서는 해결이 가능하지만, next.js 에서는 불가하다.
+    - 불필요한 리페칭을 발생시키도 한다.
+    - page router 의 getServerSideProps(ssr) 의 경우 이동/요청마다 서버 실행 (공식 문서 참고)
+        - ⇒ 이 부분은 rrv7 에서는 해결이 가능하지만 (loader 에서 cache-control 헤더를 사용해 브라우저 캐시를 사용할 수 있음), next.js 에서는 불가하다. 즉, 따로 외부 캐시가 필요하다.
 - App Router에서 메타데이터 스트리밍 방식으로 SEO 훼손 가능성
+    - 하지만
 - CSR 위주의 웹앱이라는 서비스 특성상, next.js 를 사용하는 것이 빌드 시간을 불필요하게 증가시키는 원인이 될 것이라는 것을 우려
 - Vercel 인프라 결합 우려(벤더 종속)
     - ISR, SSR 모두 vercel 플랫폼으로 배포할 시 그 최적화 기능을 온전히 사용할 수 있다.
 
 ## 5-2. 대응/운영 정책
 
-- **Vercel 전용 기능에 의존하지 않고, 표준 Node 서버/프록시 구성에서 동작하는 배포**를 전제로 한다.
+- Vercel 전용 기능에 의존하지 않고, 표준 Node 서버/프록시 구성에서 동작하는 배포를 전제로 한다.
 - Next는 사용하되,
-    - **App Router/RSC 같은 대규모 변화는 도입하지 않고(Page Router 고정)**
-    - **패치 버전은 보안 공지 기준으로 상시 업데이트**
+    - 프레임워크 내부 규칙/캐시 계층이 보다 강력한 App router 보다는 Page Router를 사용한다.
+    - 패치 버전은 보안 공지 기준으로 상시 업데이트
         
         로 운영 리스크를 낮춘다.
         
@@ -185,7 +260,8 @@
 
 ## 6-1. React Router v7(Remix 계열)
 
-- CSR 기본 전제가 명확하고 운영 투명성이 높음
+- CSR 기본 전제가 명확
+- 표준 웹 api, BYO server 중심이라서 운영이 HTTP 관점으로 더 직접적이다.
 - Vite prerender로 SSG 구성 가능
 - SSR은 프레임워크 모드에서 지원
 - RSC 가 unstable
@@ -198,7 +274,7 @@
     
     CDN/프록시 캐시 정책과 SSR 재생성을 조합해야 하므로
     
-    **구현/운영 책임이 FE에 과도하게 몰릴 수 있다**(일반적 레퍼런스 부족 포함)
+    구현/운영 책임이 클라우드에 과도하게 몰릴 수 있다. 
     
 
 ## 6-2. TanStack Start
@@ -282,8 +358,27 @@
 
 # 8) Next 버전 결론
 
-- 결론: **Next 16**
-- 우려: 최신 버전 호환 문제 가능
+- 결론: **Next 16 (16.1.1 LTS)**
+
+## 15 → 16 주요 변경 사항 (page router)
+
+- 번들러 기본값이 turbopack 으로 변경
+- middleware.ts 가 proxy.ts 로 변경되었으며, 실행 되는 런타임이 edge 중심에서 node.js runtime 으로 고정.
+- 레거시 기능 정리 (runtime config 제거, amp 제거)
+
+Next.js 16 의 버전 요구사항
+
+| **Change** | **Details** |
+| --- | --- |
+| **Node.js 20.9+** | Minimum version now 20.9.0 (LTS); Node.js 18 no longer supported |
+| **TypeScript 5+** | Minimum version now 5.1.0 |
+| **Browsers** | Chrome 111+, Edge 111+, Firefox 111+, Safari 16.4+ |
+- 우려
+    - 구형 브라우저에서는 서비스 문제 발생 가능
+    - 최신 버전인 경우 호환 문제 가능
+    - proxy.ts (middleware.ts) 관련 이슈 리포트 존재
+- 하지만, 우리 서비스는 모바일 최적화 서비스이기 때문에 업데이트가 더욱 강제되어 문제가 없을 것으로 예상
+- 최근 보안 관련 문제가 발생했기 때문에 최신 버전으로 지속적으로 업데이트 하는 것이 좋을 것이라고 판단
 - 운영 규칙:
     - **Page Router 고정**
     - **패치 상시 업데이트(보안 공지 기준)**
@@ -296,23 +391,24 @@
 
 next.js 16 의 기본 번들러는 turbopack (dev, build)
 
-| 항목 | Turbopack (Next 기본) | Webpack (전통/생태계 최강) |
+| 항목 | Turbopack (Next 기본) | Webpack (전통) |
 | --- | --- | --- |
-| 기본 철학 | **증분(incremental) 계산 + 함수 단위 캐시 + 병렬화**로 “바뀐 만큼만” 다시 계산 | 범용 모듈 번들러. **플러그인/로더**로 거의 모든 빌드 파이프라인 구현 가능 |
-| dev 번들링 방식 | **Lazy bundling**: dev 서버가 “요청된 것만” 번들링해서 초기 비용/메모리 줄이려는 구조 ([Next.js](https://nextjs.org/docs/app/api-reference/turbopack)) | 보통 더 넓은 범위를 그래프로 잡고(설정에 따라 다름), HMR로 부분 반영 |
-| 멀티 환경(클라/서버) 관리 | **Unified graph**: 클라/서버 등 여러 출력 환경을 단일 그래프로 관리 ([Next.js](https://nextjs.org/docs/app/api-reference/turbopack)) | 멀티 컴파일/설정 분리/플러그인으로 “이어 붙이는” 방식이 흔함 |
-| 캐시 | Turbopack도 파일시스템 캐시 제공(Next 16에서 dev는 기본 on, build는 opt-in) ([Next.js](https://nextjs.org/docs/app/api-reference/turbopack)) | Webpack 5는 **persistent caching**을 핵심 방향 중 하나로 강조 ([webpack](https://webpack.js.org/blog/2020-10-10-webpack-5-release/)) |
-| 호환성/생태계 | Next 내장 최적화 강점. 다만 Webpack loader/플러그인 100% 호환은 아님(제약 존재) ([Next.js](https://nextjs.org/docs/app/api-reference/turbopack)) | 생태계/레거시/도구 호환이 매우 넓음. 대신 설정/플러그인 비용이 커질 수 있음 ([webpack](https://webpack.js.org/guides/build-performance/)) |
-| 모노레포/링크 패키지 | **프로젝트 루트 밖 resolve 제한**이 기본(설정으로 root 확장 필요) ([Next.js](https://nextjs.org/docs/app/api-reference/turbopack)) | symlink/resolve 튜닝 포인트가 많고(`resolve.symlinks` 등) 프로젝트별 튜닝이 일반적 ([webpack](https://webpack.js.org/guides/build-performance/)) |
+| dev 번들링 방식 | **Lazy bundling**: dev 서버가 “요청된 것만” 번들링해서 초기 비용/메모리 줄이려는 구조  | 보통 더 넓은 범위를 그래프로 잡고(설정에 따라 다름), HMR로 부분 반영 |
+| 멀티 환경(클라/서버) 관리 | **Unified graph**: 클라/서버 등 여러 출력 환경을 단일 그래프로 관리  | 멀티 컴파일/설정 분리/플러그인으로 “이어 붙이는” 방식이 흔함 |
+| 캐시 | Turbopack도 파일시스템 캐시 제공(Next 16에서 dev는 기본 on, build는 opt-in) 
+⇒ 서버 껐다 켜도 디스크에 저장된 파일 재사용 | Webpack 5는 **persistent caching**을 핵심 방향 중 하나로 강조 
+⇒ 서버 껐다 켜도 디스크에 저장된 파일 재사용 |
+| 호환성/생태계 | Next 내장 최적화 강점. 다만 Webpack loader/플러그인 100% 호환은 아님(제약 존재) | 생태계/레거시/도구 호환이 매우 넓음. 대신 설정/플러그인 비용이 커질 수 있음  |
+| 모노레포/링크 패키지 | **프로젝트 루트 밖 resolve 제한**이 기본(설정으로 root 확장 필요)  | symlink/resolve 튜닝 포인트가 많고(`resolve.symlinks` 등) 프로젝트별 튜닝이 일반적  |
 | 디버깅(스택/소스맵) | 개선 중이지만, 조합에 따라 소스맵/오버레이 체감 이슈가 보고되는 편 | 비교적 익숙하고 툴링/가이드가 풍부 |
-| Next에서의 상태 | Next 16에서 dev+build 모두 **기본 번들러**. 필요하면 `--webpack`로 opt-out 가능 ([Next.js](https://nextjs.org/blog/next-16)) | opt-out 경로로 유지 가능(`next dev --webpack`, `next build --webpack`) ([Next.js](https://nextjs.org/docs/app/api-reference/turbopack)) |
+| Next에서의 상태 | Next 16에서 dev+build 모두 **기본 번들러**. 필요하면 `--webpack`로 opt-out 가능  | opt-out 경로로 유지 가능(`next dev --webpack`, `next build --webpack`)  |
 
 ## 9-1. Turbopack
 
 장점
 
 - 바뀐 것만 재계산 + 필요한 라우트만 번들링하여 빠른 빌드 속도
-- next.js 최적화
+- next.js에 최적화
 
 단점
 
@@ -325,10 +421,10 @@ next.js 16 의 기본 번들러는 turbopack (dev, build)
     - Turbopack은 dev 가속이 목표이지만, 실제로는 **환경/프로젝트 조합에 따라 성능 회귀 또는 병목**이 발생할 수 있어, “속도 때문에 dev를 Turbopack으로 고정”이 항상 정답은 아니다.
 - 모노레포에서 루트 밖 resolve 제약은 ‘설계상 기본값’
     - Turbopack은 기본적으로 **프로젝트 루트 밖 파일을 resolve하지 않으며**, 그 이유(캐시 검증·FS watching 오버헤드 감소 등)가 공식 문서에 명시되어 있다.
-    - 모노레포에서 로컬 패키지/링크 패키지를 다루려면 **root 확장 등 추가 설정/구조 설계가 필요**해진다.
+    - 모노레포에서 로컬 패키지/링크 패키지를 다루려면 root 확장 등 추가 설정/구조 설계가 필요해진다.
 - 현재 스택에서 커스텀 설정 다수 필요
     - 모노레포에서 로컬 패키지를 Next가 처리하려면 `transpilePackages` 같은 설정이 흔히 필요하다(공식 기능).
-    - PWA/MediaPipe는 **정적 자산 경로·캐시 정책·WASM/모델 로딩** 등 “번들 산출물/경로/캐시”에 민감
+    - PWA/MediaPipe는 정적 자산 경로·캐시 정책·WASM/모델 로딩 등 “번들 산출물/경로/캐시”에 민감
 
 ## 9-2. 결론
 
@@ -345,12 +441,14 @@ next.js 16 의 기본 컴파일러는 SWC 이지만, 사전에 호환 관련 문
 | 항목 | SWC | Babel |
 | --- | --- | --- |
 | 목적/성격 | Rust 기반 JS/TS 변환 + (도구에 따라) 최소화까지 담당 | JS/TS 변환에 특화, 플러그인 생태계가 매우 큼 |
-| 속도 | 일반적으로 **훨씬 빠름**(Next도 SWC로 컴파일/최소화) ([nextjs.org](https://nextjs.org/docs/architecture/nextjs-compiler?utm_source=chatgpt.com)) | 기능/플러그인 유연성은 강하지만 상대적으로 느림 ([nextjs.org](https://nextjs.org/docs/messages/failed-loading-swc?utm_source=chatgpt.com)) |
-| 플러그인/확장성 | 가능은 하지만 Babel만큼 “무한 플러그인” 느낌은 아님 | **커스텀 Babel 플러그인**이 필요한 경우 최강 |
-| Next.js 통합 | Next는 **기본 컴파일러로 SWC 사용**(Babel/Terser 대체) ([nextjs.org](https://nextjs.org/docs/architecture/nextjs-compiler?utm_source=chatgpt.com)) | `.babelrc`/`babel.config.js`가 있으면 Next가 **SWC 컴파일을 꺼버리고 Babel로 fallback** ([nextjs.org](https://nextjs.org/docs/messages/swc-disabled?utm_source=chatgpt.com)) |
-| 번들/빌드 영향 | Next 기본 경로라 설정 단순, 빌드/리프레시 체감이 좋아지는 편 ([nextjs.org](https://nextjs.org/docs/messages/failed-loading-swc?utm_source=chatgpt.com)) | 특정 플러그인 때문에 도입하면 빌드가 느려질 수 있고, Next 최적 경로를 일부 포기할 수 있음 ([nextjs.org](https://nextjs.org/docs/messages/swc-disabled?utm_source=chatgpt.com)) |
-| 언제 Babel이 “필수”가 되나 | SWC로 대체 불가한 **특수 변환/플러그인**이 꼭 필요할 때만 예외적으로 고려 | 특정 코드 변환(사내 플러그인, 커버리지 instrument 등)처럼 “Babel 플러그인 의존”이면 필요 |
+| 속도 | 일반적으로 **훨씬 빠름**(Next도 SWC로 컴파일/최소화)  | 기능/플러그인 유연성은 강하지만 상대적으로 느림  |
+| 플러그인/확장성 | 가능은 하지만 Babel만큼의 확장성을 제공하지는 않는다 | **커스텀 Babel 플러그인**이 필요한 경우 적합 |
+| Next.js 통합 | Next는 **기본 컴파일러로 SWC 사용**(Babel/Terser 대체)  | `.babelrc`/`babel.config.js`가 있으면 Next가 **SWC 컴파일을 꺼버리고 Babel로 fallback**  |
+| 번들/빌드 영향 | Next 기본 경로라 설정 단순, 빌드/리프레시 체감이 좋아지는 편  | 특정 플러그인 때문에 도입하면 빌드가 느려질 수 있고, Next 최적 경로를 일부 포기할 수 있음 |
+| polyfill | 문법 트랜스파일은 해주지만, `Promise/fetch` 같은 런타임 polyfill은 보통 자동 주입하지 않음(프레임워크/번들러·별도 polyfill 설정에 의존) | `preset-env + core-js`로 타깃 브라우저 기준 필요한 polyfill을 자동(usage) 또는 entry 방식으로 주입할 수 있어 구형 브라우저 대응이 더 체계적 |
 - 현재 스택인 Page Router + Tailwind + TanStack Query는 Babel이 필수인 요소가 없다.
+- 모바일 최적화 프로젝트이기 때문에 각 os 에서 업데이트를 권유하고 있는 최저선의 브라우저까지 고려하면 될 것이라고 예상
+    - 그렇기 때문에 런타임 polyfill 까지 고려하지 않아도 된다는 결론
 - Next는 기본적으로 SWC를 써서 컴파일 + 최소화까지 처리하는 방향으로, 이를 따르도록 한다.
 
 ---
@@ -404,6 +502,23 @@ next.js 16 의 기본 컴파일러는 SWC 이지만, 사전에 호환 관련 문
 ### 결론(스타일)
 
 - **tailwind + cva + @apply**를 통해 가독성을 보완하도록 한다
+
+## 버전
+
+### v3 → v4 변경점
+
+- 엔진 변경으로 빌드 / 증분 빌드가 빨라짐
+- 브라우저 지원이 모던 브라우저로 올라감
+- postCss 플러그인이 분리
+- content 배열로 스캔 대상 파일 작성하는 방식에서 자동 소스 탐지 방식으로 변화
+- `tailwind.config.js`에서 토큰/테마를 JS로 관리하던 방식에서 CSS-first 설정으로 css 변수로 토큰 관리가 가능
+
+## 결론 (버전)
+
+- 성능 + CSS-first 방식의 사용성을 이점으로 삼아 v4 로 결정
+    - v4 버전은 next.js 가 전제하는 모던 브라우저와 같기 때문에 호환 관련 문제가 없을 것으로 예상
+    - turborepo 에서 tailwind v4 기준으로 가이드 제공 https://turborepo.dev/docs/guides/tools/tailwind
+    - 다만, v4 에서 postCss 플러그인이 분리되어 @tailwindcss/postcss 설치 후 PostCss 설정에 넣는 고정 필요
 
 ---
 
@@ -470,6 +585,16 @@ next.js 16 의 기본 컴파일러는 SWC 이지만, 사전에 호환 관련 문
 
 결론: **전역 상태 최소화 + 퍼포먼스 최적화를 위한 부분에 zustand 사용**
 
+## 버전
+
+### v4 → v5
+
+릴리즈 문서에 ‘새 기능 추가가 아닌, deprecated/old feature 제거한 메이저 버전’ 이라 명시
+
+v5는 React 18+/19의 외부 스토어 구독 방식에 맞춰 동작을 정리해서, selector가 새 배열/객체를 반환할 때 생길 수 있는 무한 루프 같은 미묘한 버그를 더 빨리 드러내고 표준 해 (`useShallow` 등)을 제공한다.
+
+또한 deprecated/레거시 기능을 걷어내 API 표면을 단순화하고(persist 초기 저장 동작 등) 유지보수·호환성을 개선해서, 최신 React/TS 스택에서 안정적으로 운영하기 좋다.
+
 ---
 
 # 13) 서버 상태 관리
@@ -509,6 +634,21 @@ next.js 16 의 기본 컴파일러는 SWC 이지만, 사전에 호환 관련 문
     **TanStack Query**가 더 적합하다고 결론.
     
 
+## 버전
+
+### v4 → v5 주요 변경 사항
+
+- useQuery 콜백으로 onSuccess / onError / onSettled 붙일 수 있었음(v4) →
+
+v5 에 deprecated (콜백 실행 타이밍 엇갈리는 것을 방지하기 위해)
+
+- cacheTime → gcTime 으로 이름 변경
+- v5는 리액트 18+ 로 고정
+
+⇒ 일관성 측면에서 좋은 방향이다라고 판단. 
+
+결론 : v5 사용
+
 ---
 
 # 14) 모노레포/빌드 도구(turborepo)
@@ -524,6 +664,13 @@ next.js 16 의 기본 컴파일러는 SWC 이지만, 사전에 호환 관련 문
 - `packages/stretching` (AI 협업 도메인)
 - `packages/scoring` (룰 계산)
 - apps에는 MediaPipe 직접 포함 X(격리)
+
+## 버전
+
+- turborepo 에는 운영성 버그 픽스가 패치에 계속 들어가고 있다. (버그 픽스 성격의 업데이트임)
+- 현재 사용 버전들과 충돌 없음
+
+⇒ 결론 : 최신 stable 버전인 2.7.4 를 사용
 
 ---
 
@@ -616,7 +763,7 @@ jest mock
 fsd 아키텍처 적용하도록 한다. 
 
 - 협업을 가정하였을 때, 협업 기준을 안정적으로 만들 수 있다.
-- fsd 를 통해 유지보수성을 챙길 수 있다.
+- 각 레이어별로 책임 수준을 강제해, 코드가 어디에 위치해있을 지에 대한 예측도를 높이고, 결론적으로는 응집도를 높이고 결합도를 낮출 수 있는 방식이다.
 
 다만, page router 의 라우팅 / 데이터 페칭 규칙, 모노레포와 충돌하는 지점이 예상되기 때문에 이에 대한 규칙을 사전에 정의하도록 한다. 
 
@@ -626,14 +773,7 @@ fsd 아키텍처 적용하도록 한다.
     - 공개 유입면(SSG/ISR)과 개인화·실시간·MediaPipe(CSR)가 섞이면, 모노레포에서 패키지로 나뉜 코드가 다시 한 화면에서 합쳐지며 캐시/데이터 경계가 무너질 위험이 커진다.
     - 공용 패키지로 빼는 과정에서 `next/router`, `next/link` 같은 Next 의존성이 shared로 새면, 재사용 범위가 줄고 결합도가 증가한다.
 - 보완 원칙:
-    - `pages/`는 routing shell only로 고정하고, 라우트 파일은 “조립/연결”만 하고 실제 UI는 FSD 레이어로 위임한다.
+    - `pages/`는 routing shell only로 고정하고, 라우트 파일은 “조립/연결”만 하고 실제 UI는 FSD 레이어(`src/`)로 위임한다.
         - `pages/`가 해야 하는 일은 (1) SEO/메타, (2) getStaticProps/getServerSideProps, (3) 위젯 조합, (4) 필요한 Provider 연결로 제한한다.
-    - `packages/shared`에는 UI 디자인시스템, 유틸, 타입, 공통 API 클라이언트(fetcher)만 두고, 
-    Next 전용(라우터/링크/이미지) 의존성은 금지한다.
-    - `packages/entities`에는 도메인 모델과 `entities/*/api`(순수 API 호출/DTO 변환)만 두고, 
-    화면/라우팅 코드는 두지 않는다.
-    - `packages/features`에는 “유저 행동 단위” 로직(예: 좋아요/댓글작성/스트레칭 세션 시작)을 두고, 
-    외부에는 컴포넌트 + hooks + 명확한 public API만 export한다.
-    - `packages/widgets`에는 페이지에서 재사용되는 섹션 단위 UI를 두되, 개인화/MediaPipe 위젯은 CSR 전용으로 격리한다.
     - 공개 유입면은 public-safe 원칙(개인화 데이터 접근 금지)을 적용하고, 개인화는 client-only boundary로 분리한다(동적 import/클라 전용 위젯 등).
     - Barrel export는 개발 편의보다 번들 비용이 커질 수 있으므로, `export *`를 금지하고, public entry를 카테고리별로 쪼개며, 기본은 직접 import를 사용한다.
