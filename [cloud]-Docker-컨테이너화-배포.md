@@ -348,9 +348,10 @@ LLM Tier | RunPod Serverless (외부) | vLLM (GPU 기반) | 대규모 언어 모
 1. 베이스 이미지 최적화: 
     - 전략: alpine 또는 slim 태그가 붙은 경량화 OS 사용.
     - 선택:
-        - Java: openjdk:17 (470MB) → temurin:17-jre-alpine (170MB, -64%)
-        - Node: node:20 (1GB) → node:20-alpine (50MB, -95%)
-        - Python: python:3.11-slim (Alpine은 Python 휠 빌드 호환성 문제로 인해 Slim 선택)
+        - Java: `openjdk:17` (470MB) → `temurin:17-jre-alpine` (170MB, -64%)
+        - Node: `node:20` (1GB) → `node:20-alpine` (50MB, -95%)
+        - Python: `python:3.10` → `python:3.10-slim`
+          - Note: Python은 Alpine 사용 시 `musl-libc`와 표준 `glibc` 간의 호환성 문제로 numpy, pandas 등 C 확장 모듈 빌드에 실패하거나 성능 저하가 발생할 수 있어, 호환성이 뛰어난 Debian 계열의 Slim 이미지를 채택했습니다.
     - 효과:
         - 표준 이미지 대비 평균 70~90%의 용량 절감
         - ECR 스토리지 비용 절감 및 Auto Scaling 시 노드 초기화(Image Pull) 속도 개선.
@@ -359,16 +360,31 @@ LLM Tier | RunPod Serverless (외부) | vLLM (GPU 기반) | 대규모 언어 모
         - 장점: 이미지 크기가 매우 작아 배포(Pull/Push) 속도가 빠르고, 저장소 비용이 절약됩니다. 또한, OS에 포함된 패키지가 적어 보안 취약점(CVE) 노출 가능성이 줄어듭니다.
         - 단점: 표준 C 라이브러리인 glibc 대신 musl-libc를 사용합니다. 이로 인해 C/C++ 바인딩이 필요한 일부 라이브러리(예: Python의 Numpy, Java의 일부 네이티브 라이브러리)에서 호환성 문제나 성능 저하가 발생할 수 있습니다.
         - 대안: 호환성 문제가 발생하면 Debian Slim 이미지를 선택합니다.
+   
+2. 빌드 전략 이원화
+언어별 특성에 맞춰 Artifact Injection과 Multi-stage Build 방식을 혼용하여 안정성을 고려했습니다.
+- Type A: Artifact Injection (Java, Node.js)
+    - 방식: CI(GitHub Actions) 환경에서 빌드 및 테스트가 완료된 결과물(Jar, Standalone 폴더)을 도커 이미지로 복사(COPY)만 수행합니다.
+    - 장점: 도커 빌드 시간을 단축하며, CI 툴의 캐싱 기능을 활용할 수 있습니다.
+    - 전제: Java(JVM)와 Node.js는 크로스 플랫폼 호환성이 뛰어나 외부 빌드 결과물을 그대로 사용해도 안전합니다.
 
-2. 레이어 캐싱 효율화
-    - 전략: 변경이 잦은 소스 코드(COPY . .)보다 변경이 적은 의존성 파일(package.json, build.gradle)을 먼저 COPY 및 설치합니다.
-    - 효과: 소스 코드 한 줄만 수정해서 재배포할 때, 의존성 설치 단계를 건너뛰고 캐시를 사용하여 빌드 속도를 획기적으로 단축합니다.
+- Type B: 이미지 레이어 캐싱
+    - 방식: 소스 코드와 requirements.txt만 복사한 후, 도커 컨테이너 내부에서 pip install을 수행합니다.
+    - 이유: Python의 주요 AI 라이브러리(PyTorch, Numpy 등)는 OS 의존적인 C 바이너리를 포함합니다. CI 서버(Ubuntu)에서 빌드한 가상환경(venv)을 그대로 복사할 경우, 컨테이너(Debian Slim)와의 OS 불일치로 인해 런타임 오류(GLIBC Not Found 등)가 발생할 수 있습니다.
+    - 해결: 도커 내부 빌드를 통해 빌드 환경과 실행 환경을 일치시켜 안정성을 확보했습니다.
 
-3. 보안 및 권한 관리 (Security Context)
-    - 전략: 컨테이너 내부에서 root 권한 사용을 제한합니다.
-    - 적용: nobody (Java), nextjs (Node) 등 권한이 제한된 유저를 생성 및 할당하여 컨테이너 탈취 시 호스트 시스템으로의 피해 확산을 방지합니다.
+3. 레이어 캐싱 효율화
+  - 전략: 변경이 잦은 소스 코드(COPY . .)보다 변경이 적은 의존성 설치(COPY requirements.txt 등)를 Dockerfile 상단에 배치합니다.
+  - 효과: 소스 코드 수정으로 인한 재배포 시, 무거운 AI 라이브러리 설치 과정을 생략하여 빌드 속도를 최적화했습니다.
 
-4. 서비스 별 컨테이너 명세
+4. 보안 및 권한 관리 (Security Context)
+    - 전략: 최소 권한 원칙에 따라 컨테이너 내부에서 root 계정 사용을 엄격히 제한합니다.
+    - 적용:
+        - Java: nobody (시스템 기본 비특권 계정) 사용.
+        - Node.js: nextjs (전용 비특권 계정) 생성 및 할당.
+    - 효과: 컨테이너가 침해당하더라도 공격자가 호스트 시스템의 루트 권한을 획득하는 것을 방지합니다.
+
+5. 서비스 별 컨테이너 명세
 
 | 구분 | 컨테이너 이미지 | 역할 및 주요 설정 | 통신 방식 |
 | -- | -- | -- | -- |
@@ -421,28 +437,25 @@ ENV PORT 3000
 CMD ["node", "server.js"]
 ```
 
-3. AI Server (Fast API)
-```DockerFile
+3. AI Server (Fast API) 멀티스테이징
+```Dockerfile
 FROM python:3.11-slim AS runner
 WORKDIR /app
 
-# CI에서 미리 생성한 가상환경 폴더를 통째로 복사
-COPY venv /opt/venv
-ENV PATH="/opt/venv/bin:$PATH"
+# 1. 의존성 파일만 먼저 복사 (캐싱 활용을 위해)
+COPY requirements.txt .
 
-# 소스 코드 복사
+# 2. 도커 안에서 설치 (OS 호환성 확보)
+# --no-cache-dir 옵션으로 이미지 크기 줄이기
+RUN pip install --no-cache-dir -r requirements.txt
+
+# 3. 소스 코드 복사 (이게 바뀌어도 위 단계는 캐싱됨)
 COPY . .
-
-# 실행 권한이 필요하다면 설정 (보통 Python은 불필요하지만 명시적으로 써놓기도 함)
-# RUN chmod +x main.py
 
 # 환경변수 설정 (버퍼링 없이 로그 즉시 출력)
 ENV PYTHONUNBUFFERED=1
 
 EXPOSE 8000
-
-# 실행 명령
-CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
 ```
 
 4. Vector DB (ChromaDB)
