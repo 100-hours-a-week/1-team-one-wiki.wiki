@@ -428,7 +428,7 @@ networks:
 
 - ECR은 VPC Endpoint를 통해 Private Subnet에서 직접 접근할 수 있어 NAT Gateway 없이도 안전하고 빠르게 이미지를 관리할 수 있다.
 - IAM Role 기반 인증으로 별도의 Docker 로그인 없이 자동 인증되며, 이미지 취약점 스캔도 기본 제공된다.
-- 특히 앞서 NAT Gateway 선정에서 설명한 것처럼, NAT Gateway를 RunPod LLM 통신에만 사용하고 Docker 이미지 배포는 VPC Endpoint로 완전히 분리하여 NAT 사용을 최소화할 수 있는 방향으로 비용과 보안을 모두 고려한다.
+- 특히 앞서 NAT Gateway 선정에서 설명한 것처럼, NAT Gateway를 RunPod LLM 통신에만 사용하고 Docker 이미지 배포는 VPC Endpoint로 완전히 분리하여 NAT 사용을 최소화할 수 있는 방향으로 비용과 보안을 모두 고려했다.
 
 
 ---
