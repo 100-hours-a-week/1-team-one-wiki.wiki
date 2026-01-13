@@ -675,11 +675,21 @@ http {
 
     
 #### 선정 근거: 
+#### 1) AWS와의 강력한 호환성 및 관리 단순화
+- Docker Hub 사용 시: Docker Hub 계정, Access Token 등 추가 관리 포인트 발생
+- ECR 사용 시: IAM Role 기반 인증으로 별도 자격 증명 없이 자동 인증
 
-- ECR은 VPC Endpoint를 통해 Private Subnet에서 직접 접근할 수 있어 NAT Gateway 없이도 안전하고 빠르게 이미지를 관리할 수 있다.
-- IAM Role 기반 인증으로 별도의 Docker 로그인 없이 자동 인증되며, 이미지 취약점 스캔도 기본 제공된다.
-- 특히 앞서 NAT Gateway 선정에서 설명한 것처럼, NAT Gateway를 RunPod LLM 통신에만 사용하고 Docker 이미지 배포는 VPC Endpoint로 완전히 분리하여 NAT 사용을 최소화할 수 있는 방향으로 비용과 보안을 모두 고려했다.
+#### 2) 불필요한 외부 통신 트래픽 비용 절약
+- 현재 배포 대상인 Frontend/Backend ASG는 Private Subnet에 위치
+- ECR + VPC Endpoint 사용 시: 트래픽이 AWS 내부 네트워크를 경유
+- 외부 통신 위한 선택지
+  - NAT Gateway: 월 $40+
+  - NAT Instance: 저렴하지만 SPOF, 확장성 제한, 운영 부담 증가
+  - 본 서비스는 이미 FastAPI → RunPod LLM 통신을 위해 NAT Gateway를 구성했지만, Docker 이미지 배포를 위해 NAT 트래픽을 추가로 소비하는 것은 비효율적
+> ECR은 내부적으로 S3를 사용하므로 S3 VPC Endpoint를 활성화하면 이미지 레이어 다운로드 시 인터넷을 경유하지 않습니다.
 
+####  결론
+ECR 선택은 단순한 비용 절감(월 약 $35~40 절감)을 넘어서, 관리 복잡도 감소, 보안 강화, 배포 속도 향상을 동시에 달성하는 합리적 선택이었다. 특히 AWS 기반 인프라에서 IAM 기반 통합 인증과 VPC Endpoint를 통한 내부망 통신은 운영 안정성과 보안 측면에서 큰 이점을 제공한다.
 
 ---
 <br/>
