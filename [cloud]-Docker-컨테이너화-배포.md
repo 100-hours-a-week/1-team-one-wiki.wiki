@@ -614,7 +614,7 @@ http {
 - ASG Instance Refresh 활용 (무중단 배포 포함)
 
 ```yaml 
-name: Backend CI/CD with Docker
+name: Backend CI/CD
 
 on:
   pull_request:
@@ -772,6 +772,26 @@ jobs:
             --strategy Rolling \
             --preferences '{"MinHealthyPercentage": 100, "InstanceWarmup": 100}'
           # 새 인스턴스가 Healthy 상태가 되면 이전 인스턴스 종료
+
+  #9. Discord 알림 (성공/실패 여부 알림)
+  # notify:
+  #  name: Notify Discord
+  #  needs: [ ci, build-and-push, deploy ]
+  #  if: always()
+  #  runs-on: ubuntu-latest
+  #  steps:
+  #    - name: Send Discord notification
+  #      env:
+  #        DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+  #        STATUS: |
+  #          CI=${{ needs.ci.result }},
+  #          BUILD=${{ needs.build-and-push.result }},
+  #          DEPLOY=${{ needs.deploy.result }}
+  #      run: |
+  #        curl -sS -X POST -H "Content-Type: application/json" \
+  #          -d "{\"content\":\"Backend CI/CD finished\\n${STATUS}\\ncommit: ${{ github.sha }}\"}" \
+  #          "$DISCORD_WEBHOOK_URL
+
 ```
 
 
