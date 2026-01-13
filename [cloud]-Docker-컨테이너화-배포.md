@@ -177,7 +177,7 @@ ChromaDB | VectorDB 운동 플래닝 생성 | AI 서버와 함께 인스턴스 �
 
 # 3. 시스템 구조 및 설계
 ## 3.1 아키텍처 다이어그램
-<img width="800" height="600" alt="image" src="https://github.com/user-attachments/assets/1f01a890-21d5-4e7a-aa31-942bef475a06" />
+<img width="800" height="600" alt="image" src="https://github.com/user-attachments/assets/61b702a9-8690-461e-a71a-de2bae48c71f" />
 
 ### 3.1.1 3-Tier + AI 모델 분리 아키텍처 요약
 본 서비스는 계층별 역할 분리와 확장성을 고려한 3-Tier 아키텍처를 기반으로 설계되었으며, GPU 집약적인 LLM 모델은 외부 클라우드로 분리하였다.
