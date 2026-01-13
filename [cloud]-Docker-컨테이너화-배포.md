@@ -362,6 +362,7 @@ LLM Tier | RunPod Serverless (외부) | vLLM (GPU 기반) | 대규모 언어 모
         - 대안: 호환성 문제가 발생하면 Debian Slim 이미지를 선택합니다.
    
 2. 빌드 전략 이원화
+
 언어별 특성에 맞춰 Artifact Injection과 Multi-stage Build 방식을 혼용하여 안정성을 고려했습니다.
 - Type A: Artifact Injection (Java, Node.js)
     - 방식: CI(GitHub Actions) 환경에서 빌드 및 테스트가 완료된 결과물(Jar, Standalone 폴더)을 도커 이미지로 복사(COPY)만 수행합니다.
