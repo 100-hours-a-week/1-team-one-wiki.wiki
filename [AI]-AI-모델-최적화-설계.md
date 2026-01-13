@@ -587,7 +587,7 @@ $$C_{dedicated} = P_{monthly}$$
 
 
 <details>
-<summary><b>5. Top-K 값 최적화</b></summary>
+<summary><b>4. Top-K 값 최적화</b></summary>
 
 **측정 지표**
 
@@ -701,6 +701,7 @@ $$C_{dedicated} = P_{monthly}$$
 | 3 | Attention 반복 계산 | KV-Cache 활성화 | 0.5일 | TPOT 측정, 출력 길이 대비 Latency 선형성 검증 |
 | 4 | 배치 미활용 | vLLM Dynamic Batching 적용 | 1.5일 | Throughput(req/s), Queuing Time, GPU Utilization |
 | 5 | Attention 연산 | FlashAttention2 적용 | 0.5일 | 입력 길이별 E2E Latency 증가율, Attention 단계 프로파일링 |
+| 6 | 검색 컨텍스트 과다 | Top-K 값 최적화 | 0.5일 | Precision@K, 검색 Latency(<100ms), 추천 다양성(엔트로피) 측정 후 최적 K값 확정 |
 
 
 
@@ -967,6 +968,9 @@ $$C_{dedicated} = P_{monthly}$$
 
 
 <br>
+
+
+
 
 
 
