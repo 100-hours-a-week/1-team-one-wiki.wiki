@@ -266,7 +266,7 @@ LLM Tier | RunPod Serverless (외부) | vLLM (GPU 기반) | 대규모 언어 모
 
 | 구분 | 컨테이너 이미지 | 역할 및 주요 설정 | 통신 방식 |
 | -- | -- | -- | -- |
-| FE | node:20-alpine | Next.js Standalone <br/> - `.next/standalone`으로 경량화 실행 <br/> - 정적 리소스 서빙 최적화 | In: ALB (Port 3000) <br/> Out: Backend |
+| FE | `node:20-alpine` | Next.js Standalone <br/> - `.next/standalone`으로 경량화 실행 <br/> - 정적 리소스 서빙 최적화 | In: ALB (Port 3000) <br/> Out: Backend |
 | BE | `eclipse-temurin:17-jre-alpine` | Spring Boot API <br/> - Graceful Shutdown 적용 <br/> | In: Internal ALB (Port 8080) <br/> Out: AI, S3, Postgre RDS (Port 5432) |
 | AI | `python:3.10-slim` | Fast API Server <br/> - LLM(RunPod) 요청 중계 및 전처리 <br/> - 벡터 유사도 기반 연산 <br/> GPU 불필요 (CPU 추론/중계용) | In: BE (Port 8000) <br/> Out: NAT Gateway (RunPod Serverless) |
 | Vector | `chromadb/chroma:latest` | Vector Search <br/> - 임베딩 데이터 저장소 | In: AI Server (Port 8000) <br/> Out: None(폐쇄망) |
