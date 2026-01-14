@@ -339,6 +339,32 @@ Backend(Spring Boot)와 AI API(FastAPI)는 동일 Subnet에 배치하되, 서비
 - AI 처리 지연이나 장애가 Backend 요청 처리에 전파되지 않도록 격리
 - 배포 및 스케일 정책을 독립적으로 운영하기 위함
 
+<br/>
+
+### Private Subnet 3 – Data Tier (PostgreSQL + ChromaDB)
+PostgreSQL과 ChromaDB는 **동일 Data Tier로 묶되, 인스턴스는 분리**하였다.
+
+#### 같은 Subnet에 배치한 이유
+- 모두 외부 접근이 차단된 데이터 저장 계층
+- App Tier에서만 접근되는 동일한 신뢰 경계(Data Tier)
+- Data Tier를 단일 보안 영역으로 관리하여 네트워크 정책 및 접근 경로를 단순화
+
+> 같은 Subnet에 위치하더라도, 데이터 저장소 간 접근은 Security Group으로 명확히 차단한다.
+
+#### 인스턴스 분리 이유
+**서비스 성격 차이 (관리형 vs 비관리형)**
+
+- PostgreSQL은 AWS RDS(관리형 서비스)로 운영하기로 결정
+  - 고가용성, 백업, 장애 복구, 패치 관리가 AWS에 의해 관리됨
+- ChromaDB는 AWS에서 관리형 서비스가 제공되지 않아
+  - EC2 인스턴스 기반으로 직접 운영 필요
+
+→ 운영 방식이 근본적으로 달라 단일 실행 환경으로 통합할 수 없음
+
+**워크로드 특성 차이**
+- PostgreSQL: 트랜잭션 중심의 RDBMS 워크로드
+- ChromaDB: 벡터 검색 중심의 메모리·디스크 집약적 워크로드
+→ 리소스 경합 방지 및 성능 예측 가능성 확보
 
 <br/>
 
