@@ -294,13 +294,54 @@ App Tier | Private Subnet | Spring Boot, FastAPI 컨테이너 | 비즈니스 로
 Data Tier | Private Subnet | RDS (PostgreSQL), ChromaDB | 데이터 영속성 및 벡터 검색
 LLM Tier | RunPod Serverless (외부) | vLLM (GPU 기반) | 대규모 언어 모델 추론
 
-**보안 설계**:
+**설계 원칙**:
 
-- 모든 서비스는 Private Subnet에 배치하여 외부 직접 접근 차단
-- ALB를 통한 제어된 인바운드 트래픽만 허용(외부 요청은 CloudFront 및 Public ALB에서 수신)
-- Security Group으로 계층 간 통신 포트 제한 (최소 권한 원칙)
+- **Subnet 분리**: 보안 경계와 접근 경로를 정의하기 위한 계층 단위 분리
+- **같은 Subnet 내 서비스 공존**: 동일 신뢰 구역(App / Data)에서는 서브넷을 공유
+- **서비스(인스턴스) 분리**: 확장, 장애 격리, 배포 단위를 명확히 하기 위한 분리
+- **접근 제어 원칙**: 모든 통신은 Security Group으로 필수 경로만 허용
+
+→ Subnet은 신뢰 경계, Security Group은 실제 접근 제어 수단으로 역할을 분리하여, 불필요한 네트워크 분할 없이도 명확하고 검증 가능한 보안 구조를 갖는다.
+
+### Public Subnet – Public ALB
+**배치 이유**
+- 인터넷에서 유입되는 유일한 인바운드 진입점
+- 외부 노출 범위를 ALB로 한정하여 내부 서비스 직접 접근 차단
+- 경로 기반 라우팅(`/api/*`, `/*`)을 통해 Frontend와 Backend 요청을 초기에 분리
+- ALB는 Public Subnet에 위치하되, Target Group은 Private Subnet의 서비스로 구성하여 내부 리소스의 공인 IP 노출을 방지
 
 <br/>
+
+### Private Subnet 1 – Web Tier (Frontend 전용)
+**분리 이유**
+- ALB가 직접 트래픽을 전달하는 내부 서비스로, 외부 요청이 최초로 도달하는 계층
+- Backend 및 Data Tier로의 침투 경로를 Frontend Subnet을 분리해 한 단계 더 제한
+  - Frontend는 App/Data Tier와 신뢰 수준이 다른 계층(Web Tier)으로 분류
+- 보안그룹 Inbound: ALB → Frontend (Port 3000)
+
+<br/>
+
+### Private Subnet 2 – App Tier (Backend + AI Server)
+Backend(Spring Boot)와 AI API(FastAPI)는 동일 Subnet에 배치하되, 서비스는 분리하였다.
+
+#### 같은 Subnet에 배치한 이유
+- 둘 다 외부 직접 접근이 불가능한 내부 처리 계층(App Tier)
+- 사용자 요청을 처리하고 Data Tier에 접근하는 동일한 신뢰 구역
+- Backend-AI 간의 내부 통신이 잦아 통신 효율 증대(레이턴시 최소화)
+- 서브넷 분리로 얻는 추가 보안 이득보다, Security Group을 통한 명확한 통신 경로 제한이 더 효과적
+    
+> Subnet은 신뢰 경계(App Tier)를 정의하는 단위로 사용하고, 실제 접근 제어는 Security Group으로 강제한다.
+
+#### 서비스(인스턴스) 분리 이유
+- Backend와 AI는 역할, 리소스 사용, 확장 기준이 명확히 다름
+  - Backend: 다수의 경량 비즈니스 요청 처리
+  - AI API: 백엔드에 비해 상대적으로 적지만 무거운 연산 및 외부 LLM 호출
+- AI 처리 지연이나 장애가 Backend 요청 처리에 전파되지 않도록 격리
+- 배포 및 스케일 정책을 독립적으로 운영하기 위함
+
+
+<br/>
+
 
 ### 3.1.2 구성 요소 사용 근거
 #### NAT Gateway
