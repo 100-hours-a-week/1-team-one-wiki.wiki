@@ -138,7 +138,7 @@ https://news.hada.io/topic?id=24100
 | 회원가입 (공개) | /signup | SSG | 정적 페이지 |
 | 회원가입 시 약관 | /legal/terms | SSG | 정적 페이지 |
 | 앱 설치 가이드 | /guide/install | SSG | 정적 페이지 |
-| 온보딩 - 캐릭터 선택 | /onboarding/character |  | 정적 페이지 |
+| 온보딩 - 캐릭터 선택 | /onboarding/character |  | |
 | 온보딩 - 설문 | /onboarding/survey |  |  |
 | 온보딩 - 설문 수정 | /onboarding/survey/edit |  |  |
 | 메인 페이지 | /app |  |  |
