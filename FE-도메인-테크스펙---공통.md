@@ -133,8 +133,7 @@ https://news.hada.io/topic?id=24100
 
 | 페이지 | URL | 렌더링 방식 | 이유 | 호출 api |
 | --- | --- | --- | --- | --- |
-| 랜딩 (공개) | / | SSG | 정적 페이지
-SEO 고려 필요 | - |
+| 랜딩 (공개) | / | SSG | 정적 페이지, SEO 고려 필요 | - |
 | 로그인 (공개) | /login | SSG | 정적 페이지 | - |
 | 회원가입 (공개) | /signup | SSG | 정적 페이지 | - |
 | 회원가입 시 약관 | /legal/terms | SSG | 정적 페이지 | - |
@@ -142,18 +141,13 @@ SEO 고려 필요 | - |
 | 온보딩 - 캐릭터 선택 | /onboarding/character | SSG | 정적 페이지 | - |
 | 온보딩 - 설문 | /onboarding/survey | CSR | 서버에서 설문 데이터를 받아와서 보여주는 형식임 | get `/survey` |
 | 메인 페이지 | /app | CSR | 개인화 페이지 | get `/users/me` |
-| 설문 수정 | /app/survey/edit
-(말만 수정이지 재제출임) | CSR | 서버에서 설문 데이터를 받아와서 보여주는 형식임 | get `/survey` |
+| 설문 수정 | /app/survey/edit (말만 수정이지 재제출임) | CSR | 서버에서 설문 데이터를 받아와서 보여주는 형식임 | get `/survey` |
 | 메인 - 로그 알람 확인 |  |  |  |  |
 | 메인 - 알람 설정 | /app/settings/notifications | CSR | 개인화된 폼값 | get `/users/me/alarm-settings` |
 | 메인 - 내 운동 플랜 | /app/plan | CSR | 개인화된 운동 플랜을 보여줌 | get `/users/me/routines` |
-| 퀘스트 페이지 | /app/quests | CSR | 개인화된 퀘스트 성공 / 진행 여부를 보여줌 | get
-`/me/quests?is-completed={boolean}` |
-| 리더보드 페이지 | /app/leaderboard | CSR | 내 화면 기준의 무한스크롤 | get 
-`/users/rank?limit={limitNum}&cursor={cursorToken}` |
-| 통계 페이지 | /app/stats | CSR | 개인화된 페이지
- | get
-`/me/stats/summary` |
+| 퀘스트 페이지 | /app/quests | CSR | 개인화된 퀘스트 성공 / 진행 여부를 보여줌 | get `/me/quests?is-completed={boolean}` |
+| 리더보드 페이지 | /app/leaderboard | CSR | 내 화면 기준의 무한스크롤 | get `/users/rank?limit={limitNum}&cursor={cursorToken}` |
+| 통계 페이지 | /app/stats | CSR | 개인화된 페이지 | get `/me/stats/summary` |
 | 스트레칭 인식 화면 | /app/stretching | CSR | 개인화, 실시간 판정 페이지 |  |
 | 개인 피드 페이지 (공개) | /u/[handle] | SSR(초기) + CSR(무한스크롤) | seo 가 필요 |  |
 | 게시글 목록 페이지 (공개) | /posts | SSR(초기) + CSR(무한스크롤) | seo 가 필요 |  |
