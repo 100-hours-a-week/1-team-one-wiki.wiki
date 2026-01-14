@@ -166,6 +166,15 @@ SEO 고려 필요 |
 
 ## 8) 상태 관리 전략
 
+- 라이브러리를 사용해서 전역 상태를 관리하게 된다면, 아래의 컨벤션을 따른다. 이는 라이브러리 사용 시 협업 상황을 가정 시 set 로직이 흩어져 관리가 어렵고, provider 기반이 아니라 출처를 찾기 어렵다고 판단했기 때문이다.
+    - 흐름 통제와 변경 이유 추적을 위해 단방향 flux 패턴을 준수하도록 노력한다.
+        - 이를 위해 의도를 파악할 수 있는 액션 함수로만 상태 변경이 가능하도록 한다. (redux-like 스타일 가이드 참고) [https://zustand.docs.pmnd.rs/guides/flux-inspired-practice](https://zustand.docs.pmnd.rs/guides/flux-inspired-practice?utm_source=chatgpt.com)
+        - slice pattern 을 도입하여 모듈화를 하여 도메인별로 해당 store 에 대한 소유권을 명확하도록 한다.
+        - reduc devtools 로 변경 로그를 기록 하도록 한다.
+        - 스토어는 직접 export 하지 않고, selector 훅만 export 하도록 하여 출처 추적을 용이하게 한다.
+    - ui 공통 컴포넌트와 같은 경우 라이브러리에 의존하지 않도록 한다.
+    - context api 사용 시 상태 간 의존이 발생하거나, provider 중첩 등과 같은 이슈가 있을 경우 라이브러리 도입을 고려한다.
+
 ## 9) 라우트 가드 전략
 
 두가지를 고려해서 라우트 가드 전략을 구성하고자 했다. 
