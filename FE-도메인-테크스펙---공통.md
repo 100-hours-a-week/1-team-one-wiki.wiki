@@ -221,13 +221,82 @@ https://news.hada.io/topic?id=24100
 
 ## 권한 체크 가드
 
-### 특이사항
+후보
 
-proxy.ts 는 middleware.ts 가 16버전에서 renamed 된 기능이다. 
+1. bff 로 권한 체크 후 refresh 토큰 재요청하는 로직을 레이어로 분리
+    - SOLID 원칙에 부함
+    - 관심사 분리 가능
+    - 보안 더 좋음
+    - 프론트에와 백엔드 사이 bff 라는 인터페이스를 둬서 의존성 역전 원칙 적용 가능
+2. getServerSideProps로 페이지 진입 시 권한 체크
+    - 관심사 분리가 제대로 되지 않을 가능성
+    - **보호 페이지에 들어가는 ‘모든 페이지 요청’마다** Next 서버가 SSR을 수행한다.
+    - 인증 체크가 단순하더라도 “SSR 파이프라인” 자체가 포함되므로, **가벼운 API 프록시보다 무거운 편**이 된다.
 
-엣지 런타임이 아닌, node 런타임에서 동작하기 때문에 next 서버 진입은 막지 못한다는 것을 인지하고 개발을 진행한다. 
+bff 로 가려고 한다. 
 
-이를 위해 middleware.ts 를 사용하는 15로 다운그레이드하지 않은 이유는, next.js 유지 보수 관점에서 없어진 기능을 사용하는 것은 지양하고자 했기 때문이다. 
+### 트레이드 오프 조사
+
+- Next 서버 부하 증가
+    - next 서버가 api 트래픽도 받게 된다.
+
+### 결론
+
+- 어차피 “권한 보호 + refresh 단일화”를 하려면 어딘가 서버에서 오케스트레이션이 필요하다.
+    
+    그 장소를 각 페이지(gSSP)나 클라에 분산시키는 것보다, BFF로 중앙집중하는 게 운영 안정성이 높다. 
+    
+- 또한 불필요한 재시도/중복 refresh가 줄어들어서, 실질적으로는
+    - 백엔드로 나가는 요청 수(중복 refresh, 실패 재요청)가 감소
+    - 장애 상황(만료 시점/동시 요청)에서 트래픽 폭발을 막을 수 있음
+        
+        → 오히려 전체 부하를 줄일 수 있다. 
+        
+
+### 운영 방안
+
+- refresh/Access 토큰을 HttpOnly 쿠키로 관리하도록 한다.
+- proxy.ts 로 쿠키 유무로 리다이렉트 처리 후, 실제 인증 처리를 위해 단일 프록시로 bff 를 구성하도록 한다.
+    - 중복 구현 제거: 인증/401 처리/refresh/에러 매핑 규칙이 API별로 반복되는 것을 방지한다.
+    - 정책의 중앙집중: refresh 단일화, 재시도 1회, 로깅/관측을 단일 지점에서 강제한다.
+    - 초기 생산성 + 확장성: 초기에는 단일 프록시로 빠르게 구축하고, 이후 집계/가공/캐시가 필요한 일부 API만 개별 엔드포인트로 분리하도록 한다.
+
+### 아키텍처
+
+```vbnet
+(0) Page / Route Request (HTML, JS, navigation)
+Browser (route navigation / page request)
+   │  0-1) GET /app (또는 /app/*)
+   ▼
+Next.js proxy.ts  (구 middleware.ts, Edge/Network Guard)
+   │  0-2) 쿠키 기반 1차 가드 (가벼운 검사)
+   │       - access/refresh 쿠키 존재 여부 등
+   │       - 실패: /login 으로 redirect
+   │       - 성공: 요청을 통과(continue)
+   ▼
+Next.js Pages Router (페이지 렌더/정적자산 응답)
+   │  0-3) 페이지 로드 완료
+   ▼
+(1) Data Fetch (TanStack Query)
+Browser (TanStack Query)
+   │  1-1) GET /api/bff/todos
+   ▼
+Next.js Pages API (BFF: /pages/api/bff/[...path].ts)
+   │  1-2) access cookie 확인 → Bearer로 변환하여 백엔드 호출
+   │  1-3) 401이면:
+   │        refresh 단일화(single-flight)
+   │        → access 재발급(Set-Cookie)
+   │        → 원요청 1회 재시도
+   ▼
+Backend API (real server, Authorization: Bearer)
+
+```
+
+### 특이사항 - Proxy.ts
+
+- proxy.ts 는 middleware.ts 가 16버전에서 renamed 된 기능이다.
+- 엣지 런타임이 아닌, node 런타임에서 동작하기 때문에 next 서버 진입은 막지 못한다는 것을 인지하고 개발을 진행한다.
+- 이를 위해 middleware.ts 를 사용하는 15로 다운그레이드하지 않은 이유는, next.js 유지 보수 관점에서 없어진 기능을 사용하는 것은 지양하고자 했기 때문이다.
 
 ### 9) api 연동
 
