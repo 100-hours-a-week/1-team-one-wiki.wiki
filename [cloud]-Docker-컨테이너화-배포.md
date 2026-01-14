@@ -371,6 +371,8 @@ PostgreSQL과 ChromaDB는 **동일 Data Tier로 묶되, 인스턴스는 분리**
 - ChromaDB: 벡터 검색 중심의 메모리·디스크 집약적 워크로드
 → 리소스 경합 방지 및 성능 예측 가능성 확보
 
+> Data Tier는 개인정보가 영구 저장되는 최고 민감 영역으로, App Tier에서만 접근 가능하도록 엄격히 제한된다.
+
 <br/>
 
 
@@ -840,11 +842,29 @@ ECR 선택은 단순한 비용 절감(월 약 $35~40 절감)을 넘어서, 관�
 ---
 <br/>
 
-# 4. CI/CD 워크플로우 
-### 4.1 Backend CI/CD with Docker
+# 4. CI/CD 워크플로우 예시 및 롤백 전략
+### 예시: Backend CI/CD with Docker
 - 선정한 레지스트리 ECR 활용
 - 인스턴스 ARM64를 활용하기 위해 QEMU + Buildx 설정 추가
 - ASG Instance Refresh 활용 (무중단 배포 포함)
+
+### 특징: 장애 대응 및 롤백 전략
+#### 1) 이미지 태그 기반 롤백
+- 모든 배포는 커밋 SHA 기반 이미지 태그로 식별 (backend:abc1234, backend:latest)
+- 장애 발생 시 이전 버전 이미지 태그로 즉시 롤백 가능
+
+#### 2) ASG Rolling 방식 무중단 롤백
+- MinHealthyPercentage: 100 설정으로 기존 인스턴스 유지하며 순차 교체
+- 새 버전 배포 실패 시:
+  - 헬스체크 실패한 인스턴스 자동 종료
+  - 기존 정상 인스턴스는 계속 트래픽 처리
+  - 사용자 영향 최소화 (무중단)
+
+#### 3) ECR 이미지 보관 정책
+- 최근 10개 이미지 태그 유지 (Lifecycle Policy)
+- 최근 배포 이력 추적 가능
+- 필요 시 과거 버전으로 즉시 롤백 가능
+
 
 ```yaml 
 name: Backend CI/CD
