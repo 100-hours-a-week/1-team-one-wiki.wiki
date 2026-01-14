@@ -301,7 +301,7 @@ LLM Tier | RunPod Serverless (외부) | vLLM (GPU 기반) | 대규모 언어 모
 - **서비스(인스턴스) 분리**: 확장, 장애 격리, 배포 단위를 명확히 하기 위한 분리
 - **접근 제어 원칙**: 모든 통신은 Security Group으로 필수 경로만 허용
 
-→ Subnet은 신뢰 경계, Security Group은 실제 접근 제어 수단으로 역할을 분리하여, 불필요한 네트워크 분할 없이도 명확하고 검증 가능한 보안 구조를 갖는다.
+→ Subnet은 신뢰 경계, Security Group은 실제 접근 제어 수단으로 역할을 분리하여, 불필요한 네트워크 분할 없이도 명확한 보안 구조를 갖는다.
 
 ### Public Subnet – Public ALB
 **배치 이유**
