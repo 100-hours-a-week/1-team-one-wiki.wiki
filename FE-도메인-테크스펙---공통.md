@@ -1,23 +1,57 @@
+업데이트: 2026/01/15
+
 # **배경 (Background)**
 
 - 프로젝트 목표 : 
 유저에게 일관된 경험을 주기 위해 공통 디자인 시스템, layout을 기반으로 공통사항을 작성해보고자 한다.
 유지보수가 용이하도록 프론트엔드 코드를 구성하도록 한다.
 - 문제 정의:
+페이지가 늘수록 컴포넌트/스타일/상태 처리 중복이 생기고 UI 일관성이 흔들린다.
+    
+    공통 컴포넌트 책임이 불명확하면 결합도가 올라가 수정 비용이 급증한다.
+    
 - 가설 :
-모노레포로 ui 패키지를 분리하여 디자인 시스템 관리
-SOLID 원칙을 기반으로 프론트엔드 코드를 구성하도록 한다.
-- 관련 자료
+    
+    모노레포로 UI 패키지 분리(Design System 중앙 관리) → 일관성/재사용성/변경 통제 강화
+    
+    SOLID 기반 책임 분리 → 확장 시 변경 비용 감소, 유지보수성 향상
+    
+- 관련 자료 : -
 
 # **목표가 아닌 것 (Non-goals) (Optional)**
 
 - 반응형 디자인
 - 다크모드
 - 모던 브라우저만 고려하도록 한다. (저사양 브라우저는 고려 x)
+- 웹접근성과 관련해서는 추후에 고려해보도록 한다.
 
 # **설계 및 기술 자료 (Architecture and Technical Documentation)**
 
 ## 아키텍처 개요
+
+구분 | 기술/도구 | 버전(결정) | 사용 이유
+-- | -- | -- | --
+언어 | TypeScript | (TS 5+ 전제) | 데이터 구조 설계/정적 분석으로 오류를 사전에 차단하고, 복잡도 증가 시에도 안정성을 유지.
+UI 라이브러리 | React | 19.2.3 (패치 버전) | 생태계/레퍼런스가 가장 크고 팀 숙련도가 높아 MVP 속도와 장기 유지보수가 유리.
+프레임워크 | Next.js (Page Router) | 16.1.1 LTS | 공개 유입면을 SSG/ISR로 저비용 안정화하면서, 개인화/실시간 영역은 CSR로 명확히 분리 가능.
+렌더링 전략 | SSG/ISR + CSR 분리 | (정책) | 공개(커뮤니티/랜딩/공개 리더보드)는 SEO/초기속도, 개인화/MediaPipe는 CSR로 운영 투명성 확보.
+번들러 | Webpack (dev/build) | Next opt-out 경로 사용 | dev/build 번들러를 통일해 재현성과 디버깅 비용을 줄이고, Turbopack 이슈 리스크를 회피.
+컴파일러 | SWC | Next 기본 | Babel 필수 요구가 없어 Next 기본 경로(SWC)로 속도/단순성/최적화를 확보.
+스타일링 | Tailwind CSS | v4 | 빌드타임 스타일로 SSR/ISR 안정성이 높고, 모노레포에서도 스캔 기반으로 운영이 단순.
+스타일 보조 | CVA + @apply | (도구/패턴) | Tailwind 클래스 난독성을 variants 패턴으로 정리하고 반복 스타일은 @apply로 가독성 보완.
+폼 상태/검증 | React Hook Form | (latest stable) | Uncontrolled 중심으로 리렌더를 줄여 폼 성능이 좋고, 에러/검증 상태를 규칙화하기 쉽다.
+입력 검증 스키마 | Zod | (latest stable) | TS 타입 추론이 강해 “스키마 = 계약”으로 운영 가능하고, RHF resolver로 폼 검증을 일관되게 묶기 좋다.
+전역 상태 | Zustand | v5 | 최소 API + selector 구독으로 성능 최적화에 유리하며, 복잡한 화면(스트레칭 단계/타이머)에만 제한적으로 사용.
+서버 상태(캐시/동기화) | TanStack Query | v5 | 무한스크롤/뮤테이션/재시도/무효화가 체계적이라 네트워크 변동이 큰 모바일 UX에 적합.
+모노레포 | Turborepo | 2.7.4 | MediaPipe 무게 격리, 도메인 패키지 분리, 변경분만 빌드/테스트로 CI 효율을 확보.
+패키지 매니저 | pnpm | (latest stable) | 모노레포 표준 조합이며 설치/디스크 효율이 좋고 phantom deps를 줄여 장기 운영 안정성이 높음.
+테스트 러너(유닛/통합) | Jest | (Next 가이드 기준) | Next 호환 레퍼런스가 가장 많고 설정 마찰이 적어 운영/디버깅 리스크가 낮음.
+컴포넌트 테스트 | React Testing Library + jest-dom | (latest stable) | 유저 관점 테스트에 맞고 React 생태계 표준이라 유지보수/호환성이 좋음.
+Mocking | MSW | (latest stable) | 네트워크 레벨 모킹으로 TanStack Query의 재시도/캐시/동시요청 등 실제 흐름에 가깝게 검증 가능.
+아키텍처 | FSD | (규칙 적용) | 협업/확장 시 레이어 책임을 강제하되, Next Page Router와 충돌 지점은 “pages는 shell only”로 봉합.
+
+
+<!-- notionvc: 661fba46-fe22-4ea9-980b-31345120ea60 -->
 
 ## 1) 공통 레이아웃
 <img width="436" height="460" alt="image" src="https://github.com/user-attachments/assets/253c3842-3f11-4c9f-bee7-83d7a5f9b5ae" />   
@@ -64,6 +98,40 @@ radix ui 를 바탕으로 우리 디자인 시스템 규칙을 씌워 일관된 
 
 스트레칭 패키지와 메인 앱에서의 공통 ui 를 해당 Ui 패키지를 사용하여 관리할 예정이다. 
 
+### 개발 정책
+
+디자인 시스템을 **컴포넌트의 복잡도**에 따라 두 가지 패턴으로 구분한다.
+
+
+특성 | Flat Component | Compound Component
+-- | -- | --
+복잡도 | 낮음 (variant 적음) | 높음 (variant 많음, 조합 필요)
+구성 | 단일 파일 | Root + Sub components
+사용처 | Button, Badge, Avatar 등 | Input, Card, Dialog 등
+Primitive 역할 | 직접 Flat 컴포넌트 사용 | Compound의 Sub 컴포넌트
+Recipe 역할 | Flat을 직접 조합 | Compound를 조합
+위치 | UI 패키지 | Domain 패키지 (Recipe만)
+
+
+<!-- notionvc: 5e4da307-9617-44f2-8420-d1c47dd30ce0 -->
+
+- **UI Package (Primitive만)**
+    - Flat 컴포넌트 (Button, Badge 등)
+    - Compound 컴포넌트 (Input, Card 등)
+    - Radix UI 래핑
+- **Domain Package (Recipe만)**
+    - Primitive 조합
+    - 비즈니스 로직
+    - 도메인 의도 명확화
+- **RenderProps**
+    - 복잡한 조건부 렌더링이 필요할 때만
+    - 제한적으로 사용 (기본은 JSX children)
+- **Context 활용 (Compound만)**
+    - Root가 상태 정의
+    - Sub가 상태 구독
+    - Props가 Context 우선순위
+
+
 ### input
 
 <img width="1412" height="1254" alt="image" src="https://github.com/user-attachments/assets/b63d1e53-768b-4713-8697-2ddf945557dc" />
@@ -77,6 +145,63 @@ label, view, with icon, helper text 관련하여 조합하여 사용이 가능
 
 prop 으로 넘기는 방식과 달리 한눈에 어떤 컴포넌트를 사용하고 있는지 알 수 있어 dx 향상에 좋다고 판단. 
 
+### 컴포넌트 구조
+
+**Root Component**
+
+- `Input` (또는 `Input.Root`) - 전체 input 그룹을 감싸는 컨테이너
+    - `error`: boolean
+    - `disabled`: boolean
+    - `size`: 'sm' | 'md' | 'lg'
+    - `required`: boolean
+
+**Form Field 관련**
+
+- `Input.Label` - 라벨
+    - radix 사용 (htmlFor 연결의 접근성을 위함)
+- `Input.Control` - 실제 input이 들어가는 wrapper (스타일링 담당)
+    - `hasIcon`: boolean (아이콘 여부에 따른 스타일)
+    - `hasLeftIcon`: boolean
+    - `hasRightIcon`: boolean
+    - `isFocused`: boolean
+
+**Input Element**
+
+- `Input.Field` - 실제 input element
+    - `type`: 'text' | 'email' | 'password' | 'number' 등
+    - `placeholder`: string
+    - `value`: string
+    - `onChange`: (e: ChangeEvent<HTMLInputElement>) => void
+    - `disabled`: boolean
+    - `aria-invalid`: boolean
+    - `aria-describedby`: string (helper text와 연결)
+
+**Icon 관련**
+
+- `Input.LeftIcon` - 좌측 아이콘
+    - `children`: ReactNode (icon 컴포넌트)
+    - `onClick`: () => void (선택사항)
+- `Input.RightIcon` - 우측 아이콘
+    - `children`: ReactNode
+    - `onClick`: () => void (비밀번호 show/hide 등)
+
+**헬퍼 텍스트**
+
+- `Input.HelperText` - 보조 텍스트
+    - `id`: string (Field의 aria-describedby와 연결)
+    - `type`: 'default' | 'error' | 'success' | 'warning'
+    - `children`: ReactNode
+
+위의 primitive 컴포넌트를 이용해
+
+`EmailInput`
+
+`PasswordInput`
+
+`SearchInput`
+
+과 같은 레시피 컴포넌트로 감싸 사용하도록 한다.
+
 ### Card
 
 card 디자인 굉장히 다양 (사진 참고)   
@@ -85,35 +210,365 @@ card 디자인 굉장히 다양 (사진 참고)
 
 개별 요소와 같은 경우는 프리미티브 컴포넌트로 ui 패키지에 위치하도록 하고, compound 컴포넌트 패턴으로 필요한 컴포넌트를 조합하여 사용할 수 있도록 한다. 
 
-대신, 카드 컴포넌트 종류를 
-
-- QuestCard - 퀘스트 카드
-- PostCard - 피드 카드
-- StatusCard - 현재 상태 카드
-- PlanCard - 운동 플랜 카드
-
-라는 레시피 컴포넌트로 감싸 사용하도록 한다. 
-
-이때, 레시피 컴포넌트는 ui 패키지에 위치하면 안된다. 
-
 내부 구성은 다음과 같고, 이들을 레시피별로 조합하여 사용하도록 한다. 
 
 <img width="1090" height="322" alt="image" src="https://github.com/user-attachments/assets/714558fd-a59a-4a43-9452-294650268e0b" />
 
+`Card.Root` - 전체 카드 컨테이너
+
+- `variant`: 'elevated' | 'outlined' | 'filled'
+- `padding`: 'none' | 'sm' | 'md' | 'lg'
+- `hoverable`: boolean
+- `clickable`: boolean
+- `onClick`: () => void
+
+`Card.Header`- 헤더 영역
+
+- `withBorder`: boolean
+- `padding`: 'sm' | 'md' | 'lg'
+
+`Card.Body` - 본문 영역
+
+- `padding`: 'sm' | 'md' | 'lg'
+
+`Card.Footer` - 푸터 영역
+
+- `withBorder`: boolean
+- `padding`: 'sm' | 'md' | 'lg'
+- `justifyContent`: 'flex-start' | 'flex-end' | 'center' | 'space-between'
+
+### 레시피 컴포넌트
+
+- `QuestCard` - 퀘스트 카드
+- `PostCard` - 피드 카드
+- `StatusCard` - 현재 상태 카드
+- `PlanCard` - 운동 플랜 카드
+
+라는 레시피 컴포넌트로 감싸 사용하도록 한다. 
 
 ### textarea
 
+- Flat Component
+- 순수 HTML textarea 래핑
+- CVA로 variant 관리
+
 ### button
+
+- Flat Component
+- Props로 관리
 
 ### radio
 
+- **Radix UI** (@radix-ui/react-radio-group)
+- Compound Component (Root + Item)
+
 ### avatar
+
+- Flat Component
+- 이미지 로드 실패 처리 추가
 
 ### badge
 
+- Flat Component
+- 단순 상태 표시
+- 선택적 제거 기능
+
 ### progress
 
+- Flat Component
+- value prop만 필요
+
+### checkbox
+
+- **Radix UI** (@radix-ui/react-radio-group)
+- Compound Component (Root + Item)
+
 ## 4) 공통컴포넌트 (UI 단위, 3을 조합하여 사용)
+
+## Toggle
+
+### 설계 방향
+
+ON/OFF 상태를 토글하는 단순한 버튼 컴포넌트로, **Flat Component 패턴** 채택. 접근성 향상을 위해 **Radix UI**의 `@radix-ui/react-toggle` 권장.
+
+### 컴포넌트 구조
+
+- `Toggle` - 토글 컴포넌트
+    - `pressed`: boolean
+    - `onPressedChange`: (pressed: boolean) => void
+    - `defaultPressed`: boolean
+    - `variant`: 'default' | 'outline'
+    - `size`: 'sm' | 'md' | 'lg'
+    - `icon`: ReactNode
+    - `label`: string
+    - `disabled`: boolean
+
+---
+
+## Tabs
+
+### 설계 방향
+
+여러 콘텐츠 영역을 전환하며 표시해야 하는 복잡한 UI 패턴으로, **Compound Component 패턴** 채택. **Radix UI**의 `@radix-ui/react-tabs` 활용하여 접근성 확보. Context를 통해 탭 간 상태 공유 및 동기화.
+
+### 컴포넌트 구조
+
+**Root Component**
+
+- `Tabs` (Root + Context) - 탭 컨테이너
+    - `value`: string (현재 활성 탭)
+    - `onValueChange`: (value: string) => void
+    - `defaultValue`: string (초기 활성 탭)
+    - `orientation`: 'horizontal' | 'vertical'
+    - `variant`: 'default' | 'outline' | 'filled' | 'underline'
+    - `size`: 'sm' | 'md' | 'lg'
+    - `disabled`: boolean
+    - `activationMode`: 'automatic' | 'manual'
+
+**Sub Components**
+
+- `Tabs.List` - 탭 목록 컨테이너
+    - `orientation`: 'horizontal' | 'vertical'
+    - `className`: string
+    - `disabled`: boolean
+- `Tabs.Trigger` - 개별 탭 트리거
+    - `value`: string (필수, 식별자)
+    - `label`: string
+    - `icon`: ReactNode
+    - `badge`: ReactNode
+    - `disabled`: boolean
+    - `isActive`: boolean
+    - `className`: string
+- `Tabs.Content` - 탭 내용
+    - `value`: string (필수, 식별자)
+    - `forceMount`: boolean (숨겨도 DOM에 유지)
+    - `className`: string
+    - `animated`: boolean
+
+### 주요 기능
+
+- Context를 통한 활성 탭 상태 공유
+- 탭 간 동기화
+- 키보드 네비게이션 지원
+
+---
+
+## Carousel
+
+### 설계 방향
+
+여러 아이템을 슬라이드 형태로 표시하는 복잡한 UI 패턴으로, **Compound Component 패턴** 채택. Radix UI 대신 자체 구현 또는 embla-carousel 활용. Context를 통해 슬라이드 위치 상태 공유.
+
+### 컴포넌트 구조
+
+**Root Component**
+
+- `Carousel` (Root + Context) - 캐러셀 컨테이너
+    - `currentIndex`: number
+    - `onCurrentIndexChange`: (index: number) => void
+    - `defaultIndex`: number (초기 슬라이드 인덱스)
+    - `autoplay`: boolean
+    - `autoplayInterval`: number (ms)
+    - `loop`: boolean (무한 반복 여부)
+    - `slidesToShow`: number
+    - `gap`: number
+
+**Sub Components**
+
+- `Carousel.Content` - 슬라이드 컨텐츠 컨테이너
+    - `className`: string
+- `Carousel.Item` - 개별 슬라이드 아이템
+    - `index`: number
+    - `className`: string
+- `Carousel.Previous` - 이전 버튼
+    - `variant`: 'default' | 'outline' | 'ghost'
+    - `size`: 'sm' | 'md' | 'lg'
+    - `icon`: ReactNode
+    - `disabled`: boolean
+- `Carousel.Next` - 다음 버튼
+    - `variant`: 'default' | 'outline' | 'ghost'
+    - `size`: 'sm' | 'md' | 'lg'
+    - `icon`: ReactNode
+    - `disabled`: boolean
+- `Carousel.Indicators` - 인디케이터 (점 표시)
+    - `variant`: 'dots' | 'lines'
+    - `position`: 'bottom' | 'top'
+
+### 주요 기능
+
+- Context를 통한 슬라이드 위치 공유
+- 자동 재생 지원
+- 무한 루프 지원
+- 키보드 네비게이션
+
+---
+
+## Dialog
+
+### 설계 방향
+
+모달/다이얼로그와 같은 오버레이 UI로, 접근성(focus trap, ESC 닫기 등)이 매우 중요하여 **Radix UI**의 `@radix-ui/react-dialog` 활용. **Compound Component 패턴** 채택하여 Header, Body, Footer 등을 유연하게 조합. Context를 통해 열기/닫기 상태 관리.
+
+### 컴포넌트 구조
+
+**Root Component**
+
+- `Dialog` (Root + Context) - 다이얼로그 컨테이너
+    - `open`: boolean
+    - `onOpenChange`: (open: boolean) => void
+    - `defaultOpen`: boolean
+    - `modal`: boolean (모달 여부)
+    - `size`: 'sm' | 'md' | 'lg' | 'xl' | 'full'
+    - `variant`: 'default' | 'centered'
+
+**Sub Components**
+
+- `Dialog.Trigger` - 다이얼로그 열기 트리거
+    - `asChild`: boolean
+- `Dialog.Content` - 다이얼로그 콘텐츠
+    - `size`: 'sm' | 'md' | 'lg' | 'xl' | 'full'
+    - `variant`: 'default' | 'centered'
+    - `showClose`: boolean (닫기 버튼 표시 여부)
+- `Dialog.Header` - 헤더 영역
+    - `hasBorder`: boolean
+    - `className`: string
+- `Dialog.Title` - 제목
+    - `level`: 1 | 2 | 3 | 4 | 5 | 6
+    - `className`: string
+- `Dialog.Description` - 설명
+    - `className`: string
+- `Dialog.Body` - 본문 영역
+    - `className`: string
+- `Dialog.Footer` - 푸터 영역
+    - `hasBorder`: boolean
+    - `className`: string
+- `Dialog.Close` - 닫기 버튼
+    - `asChild`: boolean
+
+### 주요 기능
+
+- Context를 통한 열기/닫기 상태 공유
+- Focus Trap (포커스 가두기)
+- ESC 키로 닫기
+- 오버레이 클릭 시 닫기
+- 접근성 준수 (ARIA)
+
+---
+
+## Popover
+
+### 설계 방향
+
+트리거 요소 근처에 떠 있는 컨텐츠를 표시하는 UI로, 위치 계산 및 접근성이 중요하여 **Radix UI**의 `@radix-ui/react-popover` 필수 활용. **Compound Component 패턴** 채택. Context를 통해 열기/닫기 상태 관리.
+
+### 컴포넌트 구조
+
+**Root Component**
+
+- `Popover` (Root + Context) - 팝오버 컨테이너
+    - `open`: boolean
+    - `onOpenChange`: (open: boolean) => void
+    - `defaultOpen`: boolean
+    - `side`: 'top' | 'right' | 'bottom' | 'left'
+    - `align`: 'start' | 'center' | 'end'
+    - `sideOffset`: number
+    - `alignOffset`: number
+    - `modal`: boolean
+
+**Sub Components**
+
+- `Popover.Trigger` - 팝오버 열기 트리거
+    - `asChild`: boolean
+- `Popover.Content` - 팝오버 콘텐츠
+    - `size`: 'sm' | 'md' | 'lg'
+    - `showArrow`: boolean
+    - `className`: string
+- `Popover.Arrow` - 화살표 (선택사항)
+    - `className`: string
+
+### 주요 기능
+
+- Context를 통한 열기/닫기 상태 관리
+- 자동 위치 계산 (충돌 방지)
+- 트리거 근처 배치
+- 외부 클릭 시 닫기
+
+---
+
+## Tooltip
+
+### 설계 방향
+
+요소에 마우스를 올렸을 때 추가 정보를 표시하는 단순한 UI로, **Radix UI**의 `@radix-ui/react-tooltip` 권장. **Compound Component 패턴** 채택하되, Context는 선택사항.
+
+### 컴포넌트 구조
+
+**Root Component**
+
+- `Tooltip` (Root) - 툴팁 컨테이너
+    - `delayDuration`: number (ms, 표시 지연 시간)
+    - `skipDelayDuration`: number (ms)
+    - `side`: 'top' | 'right' | 'bottom' | 'left'
+    - `align`: 'start' | 'center' | 'end'
+    - `sideOffset`: number
+
+**Sub Components**
+
+- `Tooltip.Trigger` - 툴팁 트리거
+    - `asChild`: boolean
+- `Tooltip.Content` - 툴팁 콘텐츠
+    - `text`: string (필수)
+    - `variant`: 'default' | 'dark' | 'light'
+    - `size`: 'sm' | 'md' | 'lg'
+    - `showArrow`: boolean
+    - `className`: string
+
+### 주요 기능
+
+- 마우스 호버 시 표시
+- 지연 시간 설정
+- 자동 위치 계산
+- 접근성 준수
+
+---
+
+## Toast
+
+### 설계 방향
+
+사용자에게 일시적 알림을 표시하는 컴포넌트로, 전역 상태 관리가 필요하여 **Compound Component 패턴**(Provider + Hook) 채택. Radix UI 대신 자체 구현 또는 sonner 라이브러리 활용.
+
+### 컴포넌트 구조
+
+**Provider Component**
+
+- `Toast.Provider` - 전역 토스트 컨테이너
+    - `position`: 'top-left' | 'top-center' | 'top-right' | 'bottom-left' | 'bottom-center' | 'bottom-right'
+    - `duration`: number (ms, 기본 표시 시간)
+    - `children`: ReactNode
+
+**Hook**
+
+- `useToast()` - 토스트 표시 Hook
+    - 반환값: `toast()` 함수
+
+**Toast Options**
+
+- `toast()` 함수 인자
+    - `title`: string
+    - `description`: string
+    - `icon`: ReactNode
+    - `variant`: 'default' | 'success' | 'warning' | 'error' | 'info'
+    - `duration`: number (ms)
+    - `action`: { label: string, onClick: () => void }
+
+### 주요 기능
+
+- Provider를 통한 전역 관리
+- useToast Hook으로 어디서든 호출
+- 자동 사라짐 (duration)
+- 액션 버튼 지원
+- 여러 토스트 동시 표시
 
 ## 5) 페이지별 라우팅 전략
 
@@ -163,6 +618,8 @@ https://news.hada.io/topic?id=24100
 - 브라우저 캐싱으로 캐시 제어
 - 서버 인스턴스에서 캐시
 - 중간 인프라를 통한 캐시
+
+위와 같은 캐시 레이어가 우리 서비스에 동작한다는 것을 인지하고, 이를 바탕으로 적용 원칙을 고려하도록 한다. 
 
 ## 8) 상태 관리 전략
 
@@ -262,36 +719,11 @@ bff 로 가려고 한다.
     - 정책의 중앙집중: refresh 단일화, 재시도 1회, 로깅/관측을 단일 지점에서 강제한다.
     - 초기 생산성 + 확장성: 초기에는 단일 프록시로 빠르게 구축하고, 이후 집계/가공/캐시가 필요한 일부 API만 개별 엔드포인트로 분리하도록 한다.
 
-### 아키텍처
+### 아키텍처   
 
-```vbnet
-(0) Page / Route Request (HTML, JS, navigation)
-Browser (route navigation / page request)
-   │  0-1) GET /app (또는 /app/*)
-   ▼
-Next.js proxy.ts  (구 middleware.ts, Edge/Network Guard)
-   │  0-2) 쿠키 기반 1차 가드 (가벼운 검사)
-   │       - access/refresh 쿠키 존재 여부 등
-   │       - 실패: /login 으로 redirect
-   │       - 성공: 요청을 통과(continue)
-   ▼
-Next.js Pages Router (페이지 렌더/정적자산 응답)
-   │  0-3) 페이지 로드 완료
-   ▼
-(1) Data Fetch (TanStack Query)
-Browser (TanStack Query)
-   │  1-1) GET /api/bff/todos
-   ▼
-Next.js Pages API (BFF: /pages/api/bff/[...path].ts)
-   │  1-2) access cookie 확인 → Bearer로 변환하여 백엔드 호출
-   │  1-3) 401이면:
-   │        refresh 단일화(single-flight)
-   │        → access 재발급(Set-Cookie)
-   │        → 원요청 1회 재시도
-   ▼
-Backend API (real server, Authorization: Bearer)
+<img width="1966" height="1366" alt="image" src="https://github.com/user-attachments/assets/d78b56cb-23c5-4e37-a5c6-7f1297243ffe" />
 
-```
+
 
 ### 특이사항 - Proxy.ts
 
@@ -299,6 +731,30 @@ Backend API (real server, Authorization: Bearer)
 - 엣지 런타임이 아닌, node 런타임에서 동작하기 때문에 next 서버 진입은 막지 못한다는 것을 인지하고 개발을 진행한다.
 - 이를 위해 middleware.ts 를 사용하는 15로 다운그레이드하지 않은 이유는, next.js 유지 보수 관점에서 없어진 기능을 사용하는 것은 지양하고자 했기 때문이다.
 
-### 9) api 연동
+# **이외 고려사항들 (Other Considerations) (Optional)**
 
-### 10) 폼 처리 및 유효성 검증
+### tanstack query 서버 상태 관리 전략
+
+query key 관리 전략
+
+stale time, gc time 관리 전략
+
+invalidateQueries
+
+커스텀훅으로 감싸서 사용할 예정임 - 확장에 열려있어야 한다. 
+
+### typescript interface 사용 전략
+
+util type 관리 어떻게 할 것인지
+
+### 모노레포 관리 정책
+
+### FSD 관리 정책
+
+barrel export 
+
+# **함께 논의하고 싶은 내용 (Open Questions) (Optional)**
+
+모니터링 계획 (Sentry) 금요일 클라우드팀과 논의하기로 함
+
+# **용어 정의 (Glossary) (Optional)**
