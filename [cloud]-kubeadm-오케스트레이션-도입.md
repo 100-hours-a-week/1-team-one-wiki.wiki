@@ -239,6 +239,8 @@ ALB를 통해 `/health`와 같은 서비스 API 기반 헬스체크를 구성할
 
 # 2. 클러스터 아키텍처 설계
 ## 2.1 서비스 배포 아키텍처 다이어그램
+<img width="1200" height="800" alt="image" src="https://github.com/user-attachments/assets/14c0b9a7-0800-44aa-8047-a716962f4681" />
+
 ## 2.2 전체 클러스터 토폴로지
 ## 2.3 고도화 전략
 
