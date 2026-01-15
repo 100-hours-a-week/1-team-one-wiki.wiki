@@ -241,6 +241,23 @@ ALB를 통해 `/health`와 같은 서비스 API 기반 헬스체크를 구성할
 ## 2.1 서비스 배포 아키텍처 다이어그램
 <img width="1200" height="800" alt="image" src="https://github.com/user-attachments/assets/14c0b9a7-0800-44aa-8047-a716962f4681" />
 
+### 2.1.1 Nginx Ingress Controller를 선택한 이유
+> AWS ALB Ingress Controller를 사용하지 않은 이유 <br/>
+
+본 프로젝트는 Kubernetes Ingress 구현체로 Nginx Ingress Controller를 채택하였다.
+이는 AWS ALB Ingress Controller가 제공하는 관리 편의성보다 트래픽 제어의 명확성, 운영 통제권, 비용 효율성을 더 중요하게 판단했기 때문이다.
+ 
+#### 1) 애플리케이션 레벨 트래픽 제어 요구사항
+본 서비스는 단순 L7 라우팅 외에도 다음과 같은 요구사항을 가진다.
+- 경로 기반 라우팅
+- API / 정적 리소스 분리
+- 요청 크기 제한
+- 향후 인증/보안 미들웨어 연계 가능성
+
+→ Nginx Ingress Controller는 annotation 기반의 세밀한 제어가 가능하고 실제 운영 중 동작을 Nginx 설정 단위로 명확히 예측할 수 있다.
+
+→ 이는 AWS가 내부적으로 어떻게 처리하는지에 의존하기보다, 운영자가 동작 원리를 이해하고 통제 가능한 구조를 만든다는 점에서 더 적합하다고 판단
+
 ## 2.2 전체 클러스터 토폴로지
 ### 2.2.1 Master Node 1대 + Worker Node 2대로 구성한 이유
 #### 1) 선택한 기본 토폴로지
