@@ -283,9 +283,79 @@ Worker를 2대로 분리함으로써:
 #### 4) Master 1 + Worker 1 구성을 선택하지 않은 이유
 - Master 1 + Worker 1 구성은 구조적으로 단순하지만
   - 워크로드 성격 분리 불가능
-  - 장애 대응 전략을 서비스 계층별로 나눌 수 없으며 상태 저장 컴포넌트 운영 리스크가 과도하게 집중된다.
+  - 장애 대응 전략을 서비스 계층별로 나눌 수 없으며 상태 저장 컴포넌트 운영 리스크가 과도하게 집중된다.   
+  
 → 최소 비용으로 시작하되 서비스 계층별 운영 전략 분리와 향후 확장을 고려한 구조적 여지를 확보하는 것을 목표로 해 worker 2대가 최소 요구 조건이라고 판단했다.
 
+---
+
+### 2.2.2 각 노드의 역할 정의
+#### 1) Master Node (Control Plane)
+
+Master Node는 클러스터 제어 및 상태 관리 전용 노드로 사용하며, 애플리케이션 워크로드는 배치하지 않는다.
+
+구성 요소 및 역할:
+- kube-apiserver
+  - 모든 클러스터 제어 요청의 단일 진입점
+  - Worker Node의 kubelet / kube-proxy와 통신
+- etcd
+  - 클러스터 상태, 설정, 메타데이터 저장
+- kube-scheduler
+  - Pod를 어떤 Worker Node에 배치할지 결정
+- kube-controller-manager
+  - Replica, Node 상태, Endpoint 등을 지속적으로 감시·조정
+- cloud-controller-manager (CCM)
+  - AWS 인프라(ALB, 노드 메타데이터)와의 연동 담당
+
+→ Master Node는 제어 안정성과 상태 일관성에만 집중하도록 설계
+
+
+
+#### 2) Worker Node A – Application 계층 (Stateless)
+Worker Node A는 사용자 요청을 직접 처리하는 애플리케이션 계층을 담당한다.
+
+배치 대상:
+- Frontend
+- Backend
+- AI Server
+- Nginx Ingress Controller
+
+특징:
+- Stateless 워크로드 위주 구성
+- HPA 적용을 통한 자동 확장
+- 빠른 재배포와 롤백이 중요
+
+→ 이 노드는 외부 트래픽 유입의 중심이 되는 워커로서, Ingress → Service → Pod 흐름의 핵심 경로를 담당
+
+
+
+#### 3) Worker Node B – Data 계층 (Stateful)
+
+Worker Node B는 상태 저장 워크로드 전용 노드로 사용한다.
+
+배치 대상:
+- Redis
+- ChromaDB
+
+특징:
+- StatefulSet 기반 운영
+- PVC를 통한 데이터 영속성 관리
+- 장애 시 복구 절차와 데이터 정합성이 핵심 고려 사항
+
+→ Stateless 워크로드와 분리함으로써 데이터 계층의 리소스 사용이 애플리케이션 성능에 직접 영향을 주지 않도록 하고 장애 발생 시 복구 범위를 명확히 제한
+
+
+#### 4) 공통 구성 요소 (모든 Worker Node)
+
+모든 Worker Node에는 다음 구성 요소가 공통으로 존재한다.
+- kubelet
+  - Pod 실행 및 상태 보고
+- kube-proxy
+  - Service 기반 네트워크 라우팅 처리
+- CNI 플러그인
+  - Pod 간 네트워크 연결 제공
+
+→ 이를 통해 모든 Worker Node는 동일한 실행·통신 모델을 유지하며, 워크로드 성격에 따라 역할만 분리
 
 
 
