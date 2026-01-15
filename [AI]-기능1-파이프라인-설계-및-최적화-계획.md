@@ -147,6 +147,8 @@
 
 ## 2. 최적화 설계
 
+> **우선순위 구분: 🔴 필수 | 🟠 중요 | 🟡 선택**
+>
 > **우선순위 설정 기준**:
 > - 긴 입력/출력 시퀀스
 > - Non-streaming
@@ -772,3 +774,4 @@ $$C_{dedicated} = P_{monthly}$$
 | 4 | Attention 연산 | FlashAttention2 적용 | 0.5일 | 입력 길이별 E2E Latency 증가율, Attention 단계 프로파일링 |
 | 5 | 배치 미활용 | vLLM Dynamic Batching 적용 | 1.5일 | Throughput(req/s), Queuing Time, GPU Utilization |
 | 6 | 모델 크기 | INT8 Quantization 적용 | 1일 | VRAM 사용량 감소율, E2E Latency, 품질 저하 여부, Trade-off 그래프 |
+
