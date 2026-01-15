@@ -496,7 +496,9 @@ Worker Node B는 상태 저장 워크로드 전용 노드로 사용한다.
 
 → 이를 통해 모든 Worker Node는 동일한 실행·통신 모델을 유지하며, 워크로드 성격에 따라 역할만 분리
 
+---
 
+### 2.2.4 Namespace / NetworkPolicy / RBAC
 
 
 ## 2.3 고도화 전략
