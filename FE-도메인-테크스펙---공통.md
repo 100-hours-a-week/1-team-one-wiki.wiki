@@ -721,7 +721,7 @@ bff 로 가려고 한다.
 
 ### 아키텍처   
 
-<img width="1966" height="1366" alt="image" src="https://github.com/user-attachments/assets/d78b56cb-23c5-4e37-a5c6-7f1297243ffe" />
+<img width="1966" height="100%" alt="image" src="https://github.com/user-attachments/assets/d78b56cb-23c5-4e37-a5c6-7f1297243ffe" />
 
 
 
