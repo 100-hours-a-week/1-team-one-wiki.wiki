@@ -720,8 +720,8 @@ bff 로 가려고 한다.
     - 초기 생산성 + 확장성: 초기에는 단일 프록시로 빠르게 구축하고, 이후 집계/가공/캐시가 필요한 일부 API만 개별 엔드포인트로 분리하도록 한다.
 
 ### 아키텍처   
+<img width="8192" height="100%" alt="Untitled diagram-2026-01-15-090806" src="https://github.com/user-attachments/assets/31021a2d-890e-4ceb-9ae0-ddb7c350d53b" />
 
-<img width="1966" height="100%" alt="image" src="https://github.com/user-attachments/assets/d78b56cb-23c5-4e37-a5c6-7f1297243ffe" />
 
 
 
