@@ -731,17 +731,35 @@ bff 로 가려고 한다.
 - 엣지 런타임이 아닌, node 런타임에서 동작하기 때문에 next 서버 진입은 막지 못한다는 것을 인지하고 개발을 진행한다.
 - 이를 위해 middleware.ts 를 사용하는 15로 다운그레이드하지 않은 이유는, next.js 유지 보수 관점에서 없어진 기능을 사용하는 것은 지양하고자 했기 때문이다.
 
+
+
+## 10) tanstack query 서버 상태 관리 전략
+
+staleTime, gcTime, refetchOnFocus 정책에 관해서는 공통 정책을 우선적으로 정의하고, 도메인별로 override 하는 방식을 선택하고자 한다. 
+
+참고 - https://tanstack.com/query/latest/docs/framework/react/guides/important-defaults
+
+### 기준
+
+- **staleTime**: “얼마 동안 **신선한 데이터**로 볼 거냐(그 동안은 자동 refetch 안 함)”
+- **gcTime**: “해당 쿼리를 **메모리에 얼마나 유지**할 거냐(화면 이탈 후에도 캐시 남김)”
+- **refetchOnWindowFocus**: “앱으로 돌아왔을 때 **자동 동기화**할 거냐”
+- **핵심 원칙**
+    - **리스트/피드(무한스크롤)**: 포커스 때 refetch하면 스크롤/목록이 흔들려서 **OFF** + 수동 refresh/명시적 invalidate
+    - **설정/내정보처럼 정확도가 중요한 것**: 포커스 refetch **ON**
+    - **SSG/SSR로 내려받는 공개 페이지**: hydration 직후 쓸데없는 refetch 방지 위해 staleTime을 **0이 아닌 값**으로
+
+### 공통 기본값
+
+- `staleTime: 30_000` (30초)
+- `gcTime: 10 * 60_000` (10분)
+- `refetchOnWindowFocus: false` *(기본 OFF)*
+- `refetchOnReconnect: true` (PWA/모바일 끊김 고려)
+- `refetchOnMount: true`
+- `retry: 1`
+- `suspense`: 앱 전체 default로 켜기보단 **페이지 단위로 선택 적용**
+
 # **이외 고려사항들 (Other Considerations) (Optional)**
-
-### tanstack query 서버 상태 관리 전략
-
-query key 관리 전략
-
-stale time, gc time 관리 전략
-
-invalidateQueries
-
-커스텀훅으로 감싸서 사용할 예정임 - 확장에 열려있어야 한다. 
 
 ### typescript interface 사용 전략
 
