@@ -239,7 +239,10 @@ ALB를 통해 `/health`와 같은 서비스 API 기반 헬스체크를 구성할
 
 # 2. 클러스터 아키텍처 설계
 ## 2.1 서비스 배포 아키텍처 다이어그램
-<img width="1200" height="800" alt="image" src="https://github.com/user-attachments/assets/14c0b9a7-0800-44aa-8047-a716962f4681" />
+
+![kubeadm 아키텍처 다이어그램 drawio](https://github.com/user-attachments/assets/ebb30860-3e94-4d2e-bc75-94913fa79a49)
+
+
 
 ### 2.1.1 Nginx Ingress Controller를 선택한 이유
 > AWS Load Balancer Controller를 사용하지 않은 이유 <br/>
