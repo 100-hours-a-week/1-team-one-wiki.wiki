@@ -626,7 +626,7 @@ kubeadm token create --print-join-command
 예시 출력:
 
 ```bash
-kubeadmjoin <CONTROL_PLANE_DNS_OR_IP>:6443 \
+kubeadm join <CONTROL_PLANE_DNS_OR_IP>:6443 \
   --token <TOKEN> \
   --discovery-token-ca-cert-hash sha256:<HASH>
 ```
