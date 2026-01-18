@@ -556,6 +556,162 @@ Helm을 도입함으로써:
 
 # 4. 상세 기술 명세
 ## 4.1 클러스터 프로비저닝 명세
+### 4.1.1 기본 전제 및 사전 설정
+
+본 클러스터는 kubeadm 기반으로 구축되며, Control Plane 1대 + Worker 2대(멀티 AZ)로 시작한다.
+
+모든 노드는 Private Subnet에 위치하며, 외부 트래픽은 ALB → NodePort(30080) → Nginx Ingress Controller 흐름으로 유입된다.
+
+### 1) 노드 공통 사전 작업(전 노드)
+
+- OS: Ubuntu 24.04 LTS (예시)
+- Runtime: containerd
+- Swap 비활성화
+- 커널 파라미터(브릿지/포워딩) 적용
+- Kubernetes 패키지 설치(kubelet/kubeadm/kubectl) 및 버전 고정
+
+```bash
+# Swap off
+sudo swapoff -a
+sudo sed -i '/ swap / s/^/#/' /etc/fstab
+
+# 필요한 커널 모듈
+cat <<EOF | sudo tee /etc/modules-load.d/k8s.conf
+overlay
+br_netfilter
+EOF
+sudo modprobe overlay
+sudo modprobe br_netfilter
+
+# 네트워크 포워딩
+cat <<EOF | sudo tee /etc/sysctl.d/k8s.conf
+net.ipv4.ip_forward                 = 1
+net.bridge.bridge-nf-call-iptables  = 1
+net.bridge.bridge-nf-call-ip6tables = 1
+EOF
+sudo sysctl --system
+```
+
+---
+
+### 4.1.2 kubeadm init (Master Node)
+
+### 1) Control Plane 초기화 명령
+
+아래는 예시이며, 실제 구축 환경에서는 Pod CIDR / Service CIDR / ControlPlaneEndpoint를 설계값으로 확정한다.
+
+```bash
+sudo kubeadm init \
+  --kubernetes-version=v1.31.4 \
+  --pod-network-cidr=192.168.0.0/16 \
+  --service-cidr=10.96.0.0/12 \
+  --apiserver-advertise-address=<MASTER_PRIVATE_IP> \
+  --control-plane-endpoint=<CONTROL_PLANE_DNS_OR_IP>
+```
+
+### 2) kubectl 사용 설정
+
+```bash
+mkdir -p $HOME/.kube
+sudocp -i /etc/kubernetes/admin.conf $HOME/.kube/config
+sudochown $(id -u):$(id -g) $HOME/.kube/config
+```
+
+### 3) Worker Join 토큰 발급
+
+```bash
+kubeadm token create --print-join-command
+```
+
+예시 출력:
+
+```bash
+kubeadmjoin <CONTROL_PLANE_DNS_OR_IP>:6443 \
+  --token <TOKEN> \
+  --discovery-token-ca-cert-hash sha256:<HASH>
+```
+
+---
+
+### 4.1.3 kubeadm join (Worker Node)
+
+각 워커 노드는 동일한 Join 커맨드를 실행하여 클러스터에 편입한다.
+
+```bash
+sudo kubeadm join <CONTROL_PLANE_DNS_OR_IP>:6443 \
+  --token <TOKEN> \
+  --discovery-token-ca-cert-hash sha256:<HASH>
+```
+
+---
+
+### 4.1.4 CNI 설치 (Calico)
+
+본 클러스터는 클라우드 이식성 + NetworkPolicy 활용을 위해 Calico를 사용한다.
+
+- Calico v3.28+ 부터는 Operator 기반 설치가 공식 권장 방식
+
+```bash
+# 방법1(교재)
+kubectl apply -f https://raw.githubusercontent.com/projectcalico/calico/v3.29.1/manifests/calico.yaml
+
+# 방법2(권장) - Operator 설치: Custom Resource 설정 가능
+kubectl create -f https://raw.githubusercontent.com/projectcalico/calico/v3.29.1/manifests/tigera-operator.yaml
+
+# 2. Custom Resource 설정 예시
+cat <<EOF | kubectl apply -f -
+apiVersion: operator.tigera.io/v1
+kind: Installation
+metadata:
+  name: default
+spec:
+  calicoNetwork:
+    bgp: Enabled  # BGP 활성화 (문서에서 언급한 BGP 사용)
+    ipPools:
+    - cidr: 192.168.0.0/16  # kubeadm init의 --pod-network-cidr과 일치
+      encapsulation: None   # Native IP (캡슐화 없음, 성능 최적화)
+      natOutgoing: Enabled
+      nodeSelector: all()
+EOF
+```
+
+> 운영 환경에서는 Calico의 IPPool / encapsulation(VXLAN/IPIP) 정책은 클러스터 규모/네트워크 환경에 맞춰 명시적으로 고정한다.
+> 
+
+---
+
+### 4.1.5 Ingress Controller 설치 (Nginx Ingress Controller)
+
+Nginx Ingress Controller는 **클러스터 내부 트래픽 제어 책임을 일관되게 유지**하기 위해 도입한다.
+
+본 구성에서는 외부 트래픽 진입을 위해 **Ingress Controller Service를 NodePort로 노출**한다.
+
+(Helm 설치 예시)
+
+```bash
+helm repo add ingress-nginx https://kubernetes.github.io/ingress-nginx
+helm repo update
+
+helm install ingress-nginx ingress-nginx/ingress-nginx \
+  -n ingress-nginx --create-namespace \
+  --set controller.service.type=NodePort \
+  --set controller.service.nodePorts.http=30080 \
+  --set controller.service.nodePorts.https=30443
+```
+
+---
+
+### 4.1.6 ArgoCD 설치 (GitOps)
+
+```bash
+kubectl create namespace argocd
+kubectl apply -n argocd -f https://raw.githubusercontent.com/argoproj/argo-cd/stable/manifests/install.yaml
+```
+
+> 배포는 Git에 선언된 Desired State를 기준으로 수행하며, 클러스터 상태는 ArgoCD가 지속적으로 수렴시킨다.
+
+<br/>
+
 ## 4.2 주요 오브젝트 매니페스트 
 
 ---
