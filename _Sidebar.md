@@ -41,6 +41,7 @@
 <details>
 <summary> 🚀 개발 단계 (v1~v3) </summary>
 
+- [[2026.01.19 MVP 개발 스프린트 플래닝|2026.01.19-MVP-플래닝]]
 
 </details>
 
