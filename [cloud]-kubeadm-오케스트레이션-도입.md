@@ -713,6 +713,155 @@ kubectl apply -n argocd -f https://raw.githubusercontent.com/argoproj/argo-cd/st
 <br/>
 
 ## 4.2 주요 오브젝트 매니페스트 
+### 4.2.1 네임스페이스/서비스 구성 요약
+
+구분 | Namespace | 주요 리소스 | 비고
+-- | -- | -- | --
+Ingress | ingress-nginx | ingress-nginx controller | NodePort 30080/30443
+GitOps | argocd | argocd-server, repo-server, application-controller | Git 기반 상태 수렴
+App | app | FE/BE/AI Deployment, Service, HPA, Ingress | 서비스 본체
+
+### 4.2.2 컨테이너 이미지/포트/환경변수 요약
+> 실제 값은 운영 환경에 맞게 확정하고, 민감 값은 Secret으로 관리한다.
+
+워크로드 | 이미지(예시) | Container Port | Service Type | 비고
+-- | -- | -- | -- | --
+Frontend(Next.js) | ghcr.io/org/devgrow-fe:1.0.0 | 3000 | ClusterIP | 정적 리소스는 CloudFront 캐싱
+Backend(Spring) | ghcr.io/org/devgrow-be:1.0.0 | 8080 | ClusterIP | API(/api) 처리
+AI(FastAPI) | ghcr.io/org/devgrow-ai:1.0.0 | 8000 | ClusterIP | RunPod 호출 / 비동기 처리
+
+환경변수 관리 원칙:
+
+- 일반 설정: ConfigMap
+- 민감 값(DB password, JWT secret): Secret
+- 운영별 분기(dev/prod): Helm `values.yaml`로 분리
+
+### 4.2.3 예시 매니페스트 (Backend: Deployment + Service + Ingress)
+#### (1) Deployment (backend-deployment.yml)
+```yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend
+  namespace: app
+  labels:
+    app: backend
+    tier: application
+spec:
+  replicas: 2  # 최소 가용성 확보 (Multi-AZ 분산)
+  
+  selector:
+    matchLabels:
+      app: backend
+  
+  # 무중단 배포 전략
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1          # 업데이트 시 추가 Pod 1개
+      maxUnavailable: 0    # 최소 replicas 수 유지
+  
+  template:
+    metadata:
+      labels:
+        app: backend
+        tier: application
+    spec:
+      # Multi-AZ 분산 배치
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+          - weight: 100
+            podAffinityTerm:
+              labelSelector:
+                matchExpressions:
+                - key: app
+                  operator: In
+                  values:
+                  - backend
+              topologyKey: topology.kubernetes.io/zone
+      
+      containers:
+      - name: backend
+        image: ghcr.io/org/devgrow-be:1.0.0
+        imagePullPolicy: IfNotPresent
+        
+        ports:
+        - containerPort: 8080
+          name: http
+        
+        env:
+        - name: SPRING_PROFILES_ACTIVE
+          value: "prod"
+        - name: DB_HOST
+          valueFrom:
+            configMapKeyRef:
+              name: app-config
+              key: DB_HOST
+        - name: DB_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: app-secret
+              key: DB_PASSWORD
+        
+        resources:
+          requests:
+            cpu: "200m"
+            memory: "512Mi"
+          limits:
+            cpu: "500m"
+            memory: "1Gi" 
+        
+        # 트래픽 라우팅 조건
+        readinessProbe:
+          httpGet:
+            path: /api/health
+            port: 8080
+          initialDelaySeconds: 10
+          periodSeconds: 5
+          timeoutSeconds: 3
+          failureThreshold: 3
+        
+        # Pod 재시작 조건
+        livenessProbe:
+          httpGet:
+            path: /api/health
+            port: 8080
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          timeoutSeconds: 3
+          failureThreshold: 3
+        
+        # Spring Boot 시작 시간 고려
+        startupProbe:
+          httpGet:
+            path: /api/health
+            port: 8080
+          periodSeconds: 5
+          failureThreshold: 30  # 최대 150초 대기
+```
+
+#### (2) Service (backend-service.yml)
+```yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend-svc
+  namespace: app
+  labels:
+    app: backend
+spec:
+  type: ClusterIP  # 클러스터 내부 통신 전용
+  
+  selector:
+    app: backend  
+  
+  ports:
+  - name: http
+    port: 80         # Service 포트 (Ingress에서 참조)
+    targetPort: 8080 # Pod의 실제 포트
+    protocol: TCP
+```
 
 ---
 <br/>
