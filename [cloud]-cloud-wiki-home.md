@@ -30,3 +30,4 @@ kubeadm 기반 쿠버네티스 클러스터를 구성하고, 배포·확장·복
 ---
 
 ## 배포 문서
+[[Terraform 도입 | [cloud]-terraform-도입]]
