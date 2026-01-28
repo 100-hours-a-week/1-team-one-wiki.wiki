@@ -1,4 +1,44 @@
 # 📄 수동 롤백 & 장애 대응 통합 가이드
+## 목차
+### Part 1: 긴급 대응 (Quick Reference)
+- 1.1 긴급 연락 체계
+- 1.2 빠른 롤백 명령어 시트
+  - 1.2.1 Backend 롤백
+  - 1.2.2 Frontend 롤백
+  - 1.2.3 AI 롤백
+- 1.3 장애 대응 플로우차트
+
+### Part 2: 상세 롤백 가이드
+- 2.1 Backend 롤백
+- 2.2 Frontend 롤백
+- 2.3 AI 롤백
+- 2.4 GitHub Actions 재실행 롤백
+
+### Part 3: 장애 알림 시스템
+- 3.1 장애 분류 체계
+  - 3.1.1 장애 정의
+  - 3.1.2 장애 심각도 분류
+  - 3.1.3 서비스별 장애 정의
+  - 3.1.4 장애/비장애 판단 기준
+- 3.2 감지 시스템 구축
+  - 3.2.1 현재 구축된 시스템
+  - 3.2.2 Alert Rules 추가 작성
+  - 3.2.3 모니터링 서버 장애 시 대응
+- 3.3 심각도별 대응 절차
+  - 3.3.1 전체 프로세스 플로우
+  - 3.3.2 Critical 장애 대응
+  - 3.3.3 High 장애 대응
+  - 3.3.4 Medium/Low 장애 대응
+
+### Part 4: 사후 조치
+- 4.1 롤백 후 조치사항
+  - 4.1.1 즉시 조치
+  - 4.1.2 근본 원인 분석
+  - 4.1.3 Incident Report
+  - 4.1.4 버전 정리
+
+---
+
 # Part 1: 긴급 대응 (Quick Reference)
 | ⏱️ 예상 소요: 5분 이내 | 긴급 상황 시 이 섹션만 참조
 
@@ -1853,3 +1893,174 @@ curl -f http://localhost:8080/api/actuator/health
 # Part 4: 사후 조치
 
 ## 4.1 롤백 후 조치사항
+
+### 4.1.1 즉시 조치 
+
+#### 서비스 안정성 확인
+```bash
+# Health Check 3회 연속 확인
+for i in {1..3}; do
+  curl -f http://localhost:8080/api/actuator/health  # Backend
+  sleep 5
+done
+```
+
+**Grafana 대시보드 5분간 관찰:**
+- 에러율 0% 유지
+- 응답 시간 정상 범위
+- 리소스 사용량 안정
+
+---
+
+#### 문제 버전 격리
+```bash
+# Backend
+cd ~/backend/release
+mv backend-YYYYMMDDHHMMSS.jar backend-YYYYMMDDHHMMSS.jar.failed
+
+# Frontend
+cd ~/frontend/release
+mv frontend-YYYYMMDDHHMMSS.tar.gz frontend-YYYYMMDDHHMMSS.tar.gz.failed
+
+# AI
+cd ~/ai/release
+mv YYYYMMDDHHMMSS YYYYMMDDHHMMSS.failed
+mv ai-app-YYYYMMDDHHMMSS.zip ai-app-YYYYMMDDHHMMSS.zip.failed
+```
+
+---
+
+#### Discord 복구 알림
+```
+✅ [RESOLVED] {Service} 복구 완료
+
+복구 시간: {YYYY-MM-DD HH:MM:SS}
+조치 내용: {롤백 버전 또는 재시작}
+담당자: @{이름}
+
+다음 조치:
+- [ ] 로그 분석 진행 중
+- [ ] Incident Report 작성 예정 (24시간 이내)
+```
+
+---
+
+### 4.1.2 근본 원인 분석 (복구 후 1시간 이내)
+
+#### 로그 수집
+```bash
+# Backend
+sudo journalctl -u backend.service \
+  --since "2026-01-28 15:25:00" \
+  --until "2026-01-28 15:40:00" \
+  > ~/logs/backend-incident-20260128.log
+
+# Frontend
+pm2 logs frontend --lines 1000 > ~/logs/frontend-incident-20260128.log
+
+# AI
+sudo journalctl -u ai-service.service \
+  --since "2026-01-28 15:25:00" \
+  --until "2026-01-28 15:40:00" \
+  > ~/logs/ai-incident-20260128.log
+```
+
+---
+
+#### 원인 분석 체크리스트
+
+**1. 배포 변경사항**
+```bash
+# 문제 버전 vs 안정 버전 비교
+git diff v0.0.2 v0.0.3
+```
+- [ ] DB 스키마 변경
+- [ ] API 엔드포인트 변경
+- [ ] 의존성 버전 변경
+
+**2. 로그 패턴**
+```bash
+# 주요 에러 검색
+grep -i "error\|exception" ~/logs/backend-incident-20260128.log | head -20
+```
+
+**일반적인 원인:**
+
+| 로그 패턴 | 근본 원인 |
+|---|---|
+| `OutOfMemoryError` | 메모리 부족, 메모리 누수 |
+| `BindException` | 포트 충돌 |
+| `SQLSyntaxErrorException` | DB 스키마 변경 미반영 |
+| `NullPointerException` | 환경 변수 누락 또는 코드 버그 |
+| `Connection refused` | 외부 서비스 연결 실패 |
+
+---
+
+### 4.1.3 Incident Report (복구 후 24시간 이내)
+
+**파일**: Cloud Github `/docs/incidents/incident-{YYYYMMDD}.md`
+```markdown
+# Incident Report: {제목}
+
+## 기본 정보
+- 발생 시간: {YYYY-MM-DD HH:MM:SS}
+- 복구 시간: {YYYY-MM-DD HH:MM:SS}
+- 다운타임: {X}분
+- 담당자: @{이름}
+- 심각도: Critical/High
+
+## 타임라인
+- {시간} - 배포 시작
+- {시간} - Alert 발생
+- {시간} - 롤백 완료
+
+## 근본 원인
+{기술적 원인 설명}
+
+## 재발 방지 조치
+1. {조치 1}
+2. {조치 2}
+
+## 액션 아이템
+- [ ] {작업} (담당: @{이름}, 기한: {날짜})
+```
+
+**Discord 공유:**
+```
+📝 Incident Report 작성 완료
+{GitHub Wiki 링크}
+```
+
+---
+
+### 4.1.4 버전 정리 
+
+#### 문제 버전 아카이빙
+```bash
+# 별도 디렉토리로 이동 (7일 보관)
+mkdir -p ~/archive/failed-deployments
+mv ~/backend/release/*.failed ~/archive/failed-deployments/
+mv ~/frontend/release/*.failed ~/archive/failed-deployments/
+mv ~/ai/release/*.failed ~/archive/failed-deployments/
+```
+
+---
+
+### 체크리스트
+
+**즉시 (10분)**
+- [ ] Health Check 3회 연속 정상
+- [ ] Grafana 메트릭 정상
+- [ ] 문제 버전 격리 (`.failed`)
+- [ ] Discord 복구 알림
+
+**1시간 이내**
+- [ ] 로그 수집
+- [ ] 근본 원인 파악
+
+**24시간 이내**
+- [ ] Incident Report 작성
+- [ ] 팀 공유
+- [ ] 문제 버전 아카이빙
+
+---
