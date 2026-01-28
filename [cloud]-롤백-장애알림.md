@@ -903,6 +903,71 @@ mv ai-app-20260128032137.zip ai-app-20260128032137.zip.failed
 <br/>
 
 ## 2.4 GitHub Actions 재실행 롤백
+> **사용 시기**: 특정 Git 태그 버전으로 정확하게 복구해야 하는 경우
+
+### ⚠️ 중요 제약사항
+
+**Artifact 보관 기간: 14일**
+- 14일이 지난 태그는 Artifact가 만료되어 이 방법 사용 불가
+- Artifact 만료 시 **Part 2.1~2.3 서버 직접 롤백** 사용 필수
+
+---
+
+### 2.4.1 태그 버전 확인
+
+**Step 1: GitHub에서 안정 버전 태그 식별**
+```bash
+# 로컬에서 태그 목록 확인
+git fetch --tags
+git tag -l --sort=-version:refname
+```
+
+**예시 출력:**
+```bash
+v0.0.3  ← 현재 배포 (실패)
+v0.0.2  ← 안정 버전 (롤백 대상)
+v0.0.1
+```
+
+**Step 2: GitHub UI에서 해당 태그의 Actions 찾기**
+
+1. GitHub 저장소 → `Actions` 탭 클릭
+2. 워크플로우 선택 (예: Backend CD, Frontend CD, AI CD)
+3. 해당 태그의 성공한 워크플로우 실행 찾기
+4. Artifact 유효성 확인 (14일 이내)
+
+---
+
+### 2.4.2 Deploy Job 재실행
+
+**Step 1: 워크플로우 실행 상세 페이지 진입**
+- 안정 버전(v0.0.2)의 성공한 워크플로우 실행 클릭
+- 상태가 ✅ Success인지 확인
+
+**Step 2: Deploy Job 재실행**
+1. 우측 상단 `Re-run jobs` 드롭다운 클릭
+2. `Re-run all jobs` 실행
+
+**Step 3: 배포 진행 모니터링**
+- GitHub Actions 로그 실시간 모니터링
+- Discord 알림 확인
+
+**Step 4: 배포 완료 후 서버 검증**
+```bash
+# Backend: 심볼릭 링크 확인
+ls -lh ~/backend/backend.jar
+
+# Frontend: PM2 상태 확인
+pm2 status frontend
+
+# AI: 심볼릭 링크 확인
+ls -lh ~/ai/current
+
+# Health Check
+curl -f http://localhost:8080/api/actuator/health  # Backend
+curl -f http://localhost:3000                      # Frontend
+curl -f http://localhost:8000/api/v1/health        # AI
+```
 
 ---
 <br/>
