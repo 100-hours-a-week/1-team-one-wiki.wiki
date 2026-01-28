@@ -102,6 +102,8 @@ sudo systemctl start backend
 ```bash
 sleep 10
 curl -f http://localhost:8080/api/actuator/health
+# (권장) 외부 접근 경로 Health Check (Nginx/도메인)
+curl -f https://raisedeveloper.com/api/actuator/health
 ```
 
 <br/>
