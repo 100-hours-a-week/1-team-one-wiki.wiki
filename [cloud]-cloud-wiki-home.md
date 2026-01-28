@@ -29,5 +29,9 @@ kubeadm 기반 쿠버네티스 클러스터를 구성하고, 배포·확장·복
 
 ---
 
-## 배포 문서
-[[Terraform 도입 | [cloud]-terraform-도입]]
+## 배포 문서: v1
+### [[Terraform 도입 | [cloud]-terraform-도입]]   
+GCP 기반 인프라 IaC 변환 (Terraform) 
+
+### [[수동 롤백 프로세스와 장애 알림 시스템 | [cloud]-롤백-장애알림]]
+수동 롤백 프로세스 정립 및 장애 알림 시스템 구축   
