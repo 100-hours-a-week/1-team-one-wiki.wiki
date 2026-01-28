@@ -975,7 +975,235 @@ curl -f http://localhost:8000/api/v1/health        # AI
 # Part 3: 장애 알림 시스템
 
 ## 3.1 장애 분류 체계
+### 3.1.1 장애 정의
+
+**장애(Incident)란?**    
+서비스 품질에 부정적인 영향을 미치는 비정상적인 상태를 의미하며, 사용자 경험 저하, 기능 불가, 또는 시스템 불안정을 초래하는 상황
+
+**비장애(Non-Incident)**
+- 의도된 4xx 에러 (인증 실패, 잘못된 요청 등)
+- 정상적인 비즈니스 로직 처리 결과
+- 계획된 유지보수 (사전 공지된 downtime)
+
+---
+
+### 3.1.2 장애 심각도 분류
+
+| 등급 | 정의 | 영향 범위 | 대응 시간 | 알림 채널 |
+|---|---|---|---|---|
+| **Critical** | 서비스 전체 중단 또는 핵심 기능 완전 불가 | 전체 사용자 | **즉시 (5분 이내)** | Discord (긴급) + 담당자 호출 |
+| **High** | 주요 기능 장애 또는 성능 심각 저하 | 다수 사용자 | **15분 이내** | Discord (긴급) |
+| **Medium** | 일부 기능 저하 또는 리소스 경고 | 일부 사용자 | **1시간 이내** | Discord (일반) |
+| **Low** | 모니터링 경고, 잠재적 문제 | 영향 미미 | **24시간 이내** | Discord (일반) |
+
+**대응 원칙:**
+- **Critical**: 즉시 롤백/우회가 가능하면 조치 먼저, 분류는 사후
+- **High 이하**: 관측/확인 후 조치
+
+---
+
+### 3.1.3 서비스별 장애 정의
+
+#### Backend (Spring Boot) 장애
+
+**Critical 장애**
+
+| 장애 | 조건 | 의미 | 영향 |
+|---|---|---|---|
+| 서비스 완전 다운 | `up{job="spring-boot-backend"} == 0` (1분간) | Prometheus가 메트릭 수집 실패 | 전체 API 불가 |
+| Health Check 실패 | `{"status":"DOWN"}` 또는 컴포넌트 DOWN | DB, DiskSpace 등 핵심 컴포넌트 실패 | 일부 또는 전체 기능 불가 |
+| 5xx 에러 폭발 | 1분간 5xx 에러율 30% 초과 ⚠️ | 대부분의 요청 실패 | 사용자 대부분 서비스 이용 불가 |
+
+> ⚠️ **에러율 계산 시 주의**: 트래픽이 매우 적을 때(예: 초당 1~2 요청) 오탐 가능성 있음. 최소 요청 수 조건 추가 예정
+
+**High 장애**
+
+| 장애 | 조건 | 의미 | 영향 |
+|---|---|---|---|
+| 5xx 에러율 높음 | 5분간 5xx 에러율 10% 초과 | 10번 중 1번 이상 서버 에러 | 다수 사용자 간헐적 오류 |
+| 응답 시간 심각 지연 | P95 응답 시간 5초 이상 (5분간) | 상위 5% 요청 5초 이상 소요 | 사용자 체감 성능 심각 저하 |
+| JVM Heap 메모리 위험 | Heap 사용률 80% 이상 (5분간) | OutOfMemoryError 발생 임박 | 애플리케이션 크래시 가능성 |
+| DB Connection Pool 고갈 | Active connections 80% 이상 | DB 연결 대기 또는 타임아웃 | DB 관련 작업 지연/실패 |
+
+**Medium 장애**
+
+| 장애 | 조건 | 의미 | 영향 |
+|---|---|---|---|
+| 5xx 에러 발생 | 5분간 5xx 에러율 5% 초과 | 20번 중 1번 이상 서버 에러 | 일부 사용자 오류 경험 |
+| 응답 시간 지연 | P95 응답 시간 3초 이상 (3분간) | 상위 5% 요청 3초 이상 소요 | 일부 사용자 체감 성능 저하 |
+| JVM Heap 메모리 경고 | Heap 사용률 60% 이상 (5분간) | 메모리 부족 가능성 | 잠재적 성능 저하 |
+
+---
+
+#### Frontend (Next.js / PM2) 장애
+
+**Critical 장애**
+
+| 장애 | 조건 | 의미 | 영향 |
+|---|---|---|---|
+| 프로세스 완전 중단 | `pm2 status` 결과 'stopped' 또는 'errored' | Node.js 프로세스 미실행 | 전체 웹 서비스 불가 |
+| 프로세스 반복 재시작 | 5분간 restarts 3회 이상 증가 | 프로세스 지속 크래시 | 간헐적 서비스 불가 |
+| 연속 Health Check 실패 | `curl http://localhost:3000` 연속 3회 실패 | 프로세스 살아있지만 응답 불가 | 사용자 접속 불가 |
+
+**High 장애**
+
+| 장애 | 조건 | 의미 | 영향 |
+|---|---|---|---|
+| 5xx 응답 반환 | HTTP 500/502/503 응답 발생 | 서버 내부 오류 또는 Upstream 연결 실패 | 특정 페이지/기능 불가 |
+| 프로세스 메모리 과다 사용 | 프로세스 메모리가 서버 총 메모리의 50% 이상 | 메모리 누수 가능성 | 프로세스 크래시 위험 |
+
+**Medium 장애**
+
+| 장애 | 조건 | 의미 | 영향 |
+|---|---|---|---|
+| 프로세스 메모리 경고 | 프로세스 메모리가 서버 총 메모리의 30% 이상 | 메모리 사용량 증가 추세 | 잠재적 성능 저하 |
+| 응답 시간 지연 | 평균 응답 시간 3초 이상 | SSR/API 처리 지연 | 사용자 체감 성능 저하 |
+
+> 💡 **참고**: 4GB 서버 기준 50% = 2GB, 30% = 1.2GB
+
+---
+
+#### AI (FastAPI / RAG) 장애
+
+**Critical 장애**
+
+| 장애 | 조건 | 의미 | 영향 |
+|---|---|---|---|
+| 서비스 완전 다운 | `up{job="fastapi-ai-service"} == 0` (1분간) | Prometheus가 메트릭 수집 실패 (프로세스 종료) | AI 기능 전면 불가 |
+| 필수 의존성 연결 실패 | `{"status":"DOWN"}` 또는 Vector DB/RunPod 연결 실패 | 서버는 살아있지만 실제 기능 불가 | 검색/생성 기능 수행 불가 |
+| 5xx 에러 폭발 | 1분간 5xx 에러율 30% 초과 | 코드 내부 오류 또는 외부 API 변경 | 사용자 요청 대부분 실패 |
+
+**High 장애**
+
+| 장애 | 조건 | 의미 | 영향 |
+|---|---|---|---|
+| Upstream 장애 전파 | 외부 API 호출 실패율 10% 이상 (HTTP 502/504) | RunPod 서버 다운 또는 Vector DB 쿼리 실패 | 사용자는 AI 고장으로 인식 |
+| RAG 응답 심각 지연 | P95 응답 시간 30초 이상 (타임아웃 임박) | Vector DB 검색 지연 또는 RunPod Cold Start | 타임아웃 발생, 사용자 이탈 |
+| Connection Pool 고갈 | Open Connections 80% 이상 | 외부 응답 대기로 소켓 점유 | 신규 요청 수락 불가 |
+
+> 💡 **참고**: AI 서비스는 RunPod Cold Start로 인해 정상적으로도 20~30초 소요 가능. 타임아웃 설정에 따라 임계치 조정 필요.
+
+**Medium 장애**
+
+| 장애 | 조건 | 의미 | 영향 |
+|---|---|---|---|
+| RAG 응답 지연 | P95 응답 시간 15초 이상 | 처리 시간 증가 | 사용자 체감 성능 저하 |
+| 외부 API 재시도 급증 | 5분간 Retry 횟수 급증 | RunPod/Vector DB 간헐적 불안정 | 응답 시간 불규칙 |
+| 비정상 Payload 증가 | 400 Bad Request 비율 10% 이상 | 클라이언트 데이터 형식 문제 | 일부 요청 실패 |
+
+---
+
+#### 인프라 (Node Exporter) 장애
+
+**Critical 장애**
+
+| 장애 | 조건 | 의미 | 영향 |
+|---|---|---|---|
+| 서버 완전 다운 | `up{job="node-exporter"} == 0` (1분간) | 서버 응답 없음 (하드웨어/네트워크 문제) | 모든 서비스 불가 |
+| CPU 과부하 | CPU 사용률 90% 이상 (5분간) | CPU 리소스 고갈 | 전체 시스템 응답 불가 |
+| 메모리 고갈 | 가용 메모리 5% 미만 | OOM Killer 동작 가능성 | 프로세스 강제 종료 위험 |
+| 디스크 공간 고갈 | 디스크 사용률 90% 이상 | 디스크 공간 부족 | 로그/DB 쓰기 실패, 크래시 |
+
+**High 장애**
+
+| 장애 | 조건 | 의미 | 영향 |
+|---|---|---|---|
+| CPU 과부하 경고 | CPU 사용률 80% 이상 (10분간) | CPU 리소스 부족 | 응답 시간 지연 |
+| 메모리 부족 경고 | 가용 메모리 10% 미만 | 메모리 부족 위험 | Swap 사용 증가, 성능 저하 |
+| 디스크 공간 부족 경고 | 디스크 사용률 80% 이상 | 디스크 공간 부족 위험 | 로그 누적 시 문제 발생 가능 |
+
+---
+
+#### 배포 (CI/CD) 장애
+
+**Critical 장애**
+
+| 장애 | 조건 | 의미 | 영향 |
+|---|---|---|---|
+| Production Health Check 실패 | main 브랜치 병합 후 배포 완료 but Health Check 실패 | 새 버전에 문제 있어 서비스 다운 | 서비스 완전 중단 |
+
+**High 장애**
+
+| 장애 | 조건 | 의미 | 영향 |
+|---|---|---|---|
+| Production 배포 단계 실패 | main 브랜치 병합 후 배포 단계 실패 | Artifact 전송/SSH 연결 실패 | 이전 버전 실행 중 (서비스 정상) |
+| Development 배포 실패 | dev 브랜치 병합 후 CD 실패 | DEV 환경 배포 실패 | 개발/테스트 지연 |
+
+---
+
+### 3.1.4 장애/비장애 판단 기준
+
+**장애로 분류되는 기준**
+- 5xx 에러 (서버 내부 오류)
+- 배포 실패
+- 외부 서비스 연결 실패 (DB, Redis 등)
+- Health Check 실패
+- 프로세스/서비스 다운
+- 응답 시간 임계치 초과
+- 리소스 고갈 (CPU, 메모리, 디스크)
+
+**비장애로 분류되는 기준**
+- **401 Unauthorized**: 의도된 인증 검증 로직 (예: `/auth/login` 실패)
+- **404 Not Found**: 의도적으로 구현하지 않은 경로
+- **400 Bad Request**: 클라이언트 입력 검증 실패
+- **403 Forbidden**: 의도된 권한 검증 로직
+- **비즈니스 로직 에러**: 정상적인 비즈니스 규칙 처리 (예: "이미 신청한 이벤트입니다")
+
+---
+
+### 참고: PromQL 메트릭 예시
+
+**Backend 메트릭**
+```promql
+# 서비스 다운
+up{job="spring-boot-backend"} == 0
+
+# 5xx 에러율 (최소 요청 수 조건 포함)
+(
+  sum(rate(http_server_requests_seconds_count{status=~"5..",job="spring-boot-backend"}[1m]))
+  /
+  sum(rate(http_server_requests_seconds_count{job="spring-boot-backend"}[1m]))
+) > 0.30
+AND
+sum(rate(http_server_requests_seconds_count{job="spring-boot-backend"}[1m])) > 1
+
+# P95 응답 시간
+histogram_quantile(0.95, rate(http_server_requests_seconds_bucket[5m]))
+
+# JVM Heap 메모리 사용률
+jvm_memory_used_bytes{area="heap"} / jvm_memory_max_bytes{area="heap"}
+
+# DB Connection Pool 사용률
+hikaricp_connections_active / hikaricp_connections_max
+```
+
+**Frontend 메트릭**
+```promql
+# 프로세스 메모리 사용률 (서버 총 메모리 대비)
+process_resident_memory_bytes{job="node-exporter",instance="frontend-server"} 
+/ 
+node_memory_MemTotal_bytes{job="node-exporter",instance="frontend-server"}
+```
+
+**인프라 메트릭**
+```promql
+# CPU 사용률
+1 - avg(rate(node_cpu_seconds_total{mode="idle"}[5m]))
+
+# 메모리 가용률
+node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes
+
+# 디스크 사용률
+1 - (node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"})
+```
+
+<br/>
+
 ## 3.2 감지 시스템 구축
+
+
+<br/>
+
 ## 3.3 심각도별 대응 절차
 
 ---
