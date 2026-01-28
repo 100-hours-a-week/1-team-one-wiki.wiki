@@ -1,5 +1,7 @@
 # **코드형 인프라(IaC)와 Terraform의 도입**
 
+1조 Cloud Github [[ 바로가기 | https://github.com/100-hours-a-week/1-team-one-cloud ]]
+
 ## **1. 개요**
 
 코드형 인프라(Infrastructure as Code, IaC)는 서버, 데이터베이스, 네트워크 등 인프라 구성을 그래픽 인터페이스(GUI)나 수동 명령줄(CLI)이 아닌, '코드'를 통해 정의하고 관리하는 프로세스입니다.
