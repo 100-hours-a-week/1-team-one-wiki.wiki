@@ -318,8 +318,590 @@ df -h
 # Part 2: 상세 롤백 가이드
 
 ## 2.1 Backend 롤백
+### 전제 조건 (시스템 구조 이해)
+
+**배포 구조**
+- **실행 파일**: `/home/ubuntu/backend/backend.jar` (심볼릭 링크)
+- **실제 배포 파일**: `/home/ubuntu/backend/release/backend-YYYYMMDDHHMMSS.jar`
+- **버전 관리**: 최근 최대 5개 버전 유지
+- **서비스 관리**: `systemd (backend.service)`
+
+**동작 원리**
+1. GitHub Actions가 새 JAR 파일을 `release/` 디렉토리에 배포
+2. 배포 스크립트가 `backend.jar` 심볼릭 링크를 새 파일로 변경
+3. systemd가 심볼릭 링크를 통해 애플리케이션 실행
+4. 롤백 시 심볼릭 링크만 이전 버전으로 변경하면 됨
+
+---
+
+### Step 1: 서버 접속 및 상황 파악
+```bash
+# 현재 실행 중인 .jar 파일 버전 확인 (심볼릭 링크 연결)
+ls -lh ~/backend/backend.jar
+```
+
+**예시 출력:**
+```bash
+lrwxrwxrwx 1 ubuntu ubuntu 55 Jan 27 15:17 /home/ubuntu/backend/backend.jar 
+-> /home/ubuntu/backend/release/backend-20260127151719.jar
+```
+
+---
+
+### Step 2: 사용 가능한 이전 버전 확인
+```bash
+# release 디렉토리의 JAR 파일 목록 (시간 역순 정렬)
+ls -lht ~/backend/release/
+```
+
+**예시 출력:**
+```bash
+-rw-rw-r-- 1 ubuntu ubuntu 116M Jan 27 15:17 backend-20260127151719.jar  ← 현재 실행 중
+-rw-rw-r-- 1 ubuntu ubuntu 116M Jan 27 15:10 backend-20260127151031.jar  ← 이전 버전
+-rw-rw-r-- 1 ubuntu ubuntu 116M Jan 27 14:56 backend-20260127145650.jar
+-rw-rw-r-- 1 ubuntu ubuntu 116M Jan 27 14:29 backend-20260127142925.jar
+-rw-rw-r-- 1 ubuntu ubuntu 116M Jan 27 07:44 backend-20260127074500.jar
+```
+
+**안정 버전 선택 기준:**
+1. **배포 직후 장애**: 바로 이전 버전 선택 (`backend-20260127151031.jar`)
+2. **최근 여러 배포 문제**: 2~3개 이전 버전 선택
+3. **확실한 안정 버전**: Git 태그와 비교하여 검증된 버전 선택
+
+---
+
+### Step 3: 안정 버전 선택 및 롤백 실행
+```bash
+# 1. 현재 서비스 실행 중지
+sudo systemctl stop backend
+
+# 2. 심볼릭 링크를 이전 안정 버전으로 변경
+ln -sf ~/backend/release/backend-20260127151031.jar ~/backend/backend.jar
+
+# 3. 변경 확인
+ls -lh ~/backend/backend.jar
+
+# 4. 서비스 재시작
+sudo systemctl start backend
+```
+
+**⚠️ 주의사항:**
+- 서비스를 먼저 중지한 후 심볼릭 링크 변경
+- `ln -sf`에서 절대 경로 사용 권장
+- 타임스탬프를 정확히 입력 (복사-붙여넣기 권장)
+
+---
+
+### Step 4: 서비스 상태 및 Health Check 수행
+```bash
+# 1. 서비스 상태 확인
+sudo systemctl status backend
+
+# 2. Health Check (10초 대기 후)
+sleep 10
+curl -f http://localhost:8080/api/actuator/health
+```
+
+**Health Check 실패 시:**
+```bash
+# 로그 확인
+sudo journalctl -u backend.service --since "1 minute ago" -n 100
+
+# 일반적인 원인:
+# - DB 연결 실패
+# - 환경 변수 누락
+# - 포트 충돌 (8080 포트 사용 중)
+```
+
+---
+
+### Step 5: 문제 버전 격리
+```bash
+# 사후 원인 파악을 위해 삭제하지 않고 이름 변경
+cd ~/backend/release
+mv backend-20260127151719.jar backend-20260127151719.jar.failed
+```
+
+**격리 이유:**
+- 즉시 삭제하지 않고 `.failed` 확장자로 보관
+- 사후 분석 시 문제 버전 디버깅 가능
+- Part 4.1에서 아카이빙 또는 완전 삭제
+
+---
+
+### 롤백 검증 체크리스트
+
+- [ ] 심볼릭 링크가 올바른 버전을 가리키는가?
+- [ ] `systemctl status backend`가 `active (running)`인가?
+- [ ] Health Check가 `{"status":"UP"}`를 반환하는가?
+- [ ] 실제 API 엔드포인트가 정상 응답하는가? (브라우저/Postman 테스트)
+- [ ] Prometheus에서 메트릭 수집이 재개되었는가?
+- [ ] 문제 버전이 `.failed`로 격리되었는가?
+
+<br/>
+
 ## 2.2 Frontend 롤백
+### 전제 조건 (시스템 구조 이해)
+
+**배포 구조**
+- **실행 디렉토리**: `/home/ubuntu/frontend/app`
+- **배포 파일**: `/home/ubuntu/frontend/release/frontend-YYYYMMDDHHMMSS.tar.gz`
+- **백업 디렉토리**: `/home/ubuntu/frontend/app_backup_YYYYMMDDHHMMSS`
+- **버전 관리**: 최근 최대 5개 버전 유지 (tar.gz + 백업)
+- **서비스 관리**: `PM2 (frontend)`
+
+**동작 원리**
+1. GitHub Actions가 빌드된 Next.js를 tar.gz로 압축하여 배포
+2. 배포 스크립트가 기존 `app` 디렉토리를 `app_backup_YYYYMMDDHHMMSS`로 백업
+3. 새 tar.gz를 `app` 디렉토리에 압축 해제
+4. PM2가 `app` 디렉토리의 애플리케이션 실행
+5. 롤백 시 백업 디렉토리를 복원하거나 tar.gz를 재압축 해제
+
+**롤백 방법 선택 가이드**
+- **방법 A (백업 복원)**: 빠른 복구가 필요한 긴급 상황
+- **방법 B (tar.gz 재압축)**: 백업 손상 우려 시 또는 확실한 복구가 필요한 경우
+
+---
+
+### Step 1: 서버 접속 및 상황 파악
+```bash
+# PM2 프로세스 상태 확인
+pm2 status
+```
+
+**예시 출력:**
+```bash
+┌─────┬────────────┬─────────┬─────────┬─────────┬──────────┬────────┬──────┬───────────┬──────────┬──────────┐
+│ id  │ name       │ mode    │ ↺       │ status  │ cpu      │ memory │      │           │          │          │
+├─────┼────────────┼─────────┼─────────┼─────────┼──────────┼────────┼──────┼───────────┼──────────┼──────────┤
+│ 0   │ frontend   │ fork    │ 3       │ online  │ 0.2%     │ 456 MB │      │           │          │          │
+└─────┴────────────┴─────────┴─────────┴─────────┴──────────┴────────┴──────┴───────────┴──────────┴──────────┘
+```
+
+```bash
+# 현재 실행 중인 애플리케이션 디렉토리 확인
+ls -lht ~/frontend/app
+```
+
+---
+
+### Step 2: 사용 가능한 이전 버전 확인
+
+#### 백업 디렉토리 확인
+```bash
+ls -lht ~/frontend/ | grep app_backup
+```
+
+**예시 출력:**
+```bash
+drwxr-xr-x 5 ubuntu ubuntu 4.0K Jan 28 00:10 app_backup_20260128001033  ← 최근 백업
+drwxr-xr-x 5 ubuntu ubuntu 4.0K Jan 27 15:28 app_backup_20260127153027
+drwxr-xr-x 5 ubuntu ubuntu 4.0K Jan 27 13:18 app_backup_20260127131912
+drwxr-xr-x 5 ubuntu ubuntu 4.0K Jan 27 11:13 app_backup_20260127111440
+drwxr-xr-x 5 ubuntu ubuntu 4.0K Jan 27 06:34 app_backup_20260127063513
+```
+
+#### tar.gz 파일 확인
+```bash
+ls -lht ~/frontend/release/
+```
+
+**예시 출력:**
+```bash
+-rw-rw-r-- 1 ubuntu ubuntu 33M Jan 28 00:09 frontend-20260128001026.tar.gz  ← 현재 배포
+-rw-rw-r-- 1 ubuntu ubuntu 33M Jan 27 15:28 frontend-20260127153018.tar.gz  ← 이전 버전
+-rw-rw-r-- 1 ubuntu ubuntu 33M Jan 27 13:18 frontend-20260127131901.tar.gz
+-rw-rw-r-- 1 ubuntu ubuntu 33M Jan 27 11:13 frontend-20260127111429.tar.gz
+-rw-rw-r-- 1 ubuntu ubuntu 33M Jan 27 06:34 frontend-20260127063504.tar.gz
+```
+
+**안정 버전 선택 기준:**
+1. **배포 직후 장애**: 바로 이전 백업 또는 tar.gz 선택
+2. **백업 손상 우려**: tar.gz 사용 (GitHub Actions 검증 완료)
+3. **확실한 안정 버전**: PM2 재시작 이력과 비교하여 안정 시점 확인
+
+---
+
+### Step 3: 롤백 방법 선택
+
+#### 방법 A: 백업 디렉토리 복원 (빠름, 1~2분)
+
+**장점:**
+- 압축 해제 시간 불필요
+- 빠른 복구 (1~2분)
+
+**단점:**
+- 백업 디렉토리 손상 시 실패 가능
+- 파일 권한 문제 가능성
+
+**실행:**
+```bash
+# 1. NVM 환경 로드
+export NVM_DIR="$HOME/.nvm"
+[ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"
+
+# 2. PM2 프로세스 중지
+pm2 stop frontend
+
+# 3. 현재 앱 격리
+mv ~/frontend/app ~/frontend/app_failed_$(date +%Y%m%d%H%M%S)
+
+# 4. 안정 버전 백업을 현재 앱으로 복원 (타임스탬프 수정 필요)
+cp -r ~/frontend/app_backup_20260127153027 ~/frontend/app
+
+# 5. PM2 재시작
+pm2 restart frontend
+```
+
+**⚠️ 주의사항:**
+- `cp -r`로 전체 디렉토리 복사
+- NVM 환경 로드 필수 (Node.js 경로 설정)
+- 백업 디렉토리 타임스탬프 정확히 입력
+
+---
+
+#### 방법 B: tar.gz 재압축 해제 (권장, 3~5분)
+
+**장점:**
+- 원본 배포 파일에서 복원 (100% 신뢰)
+- GitHub Actions 검증 완료된 버전
+- 백업 손상과 무관
+
+**단점:**
+- 압축 해제 시간 소요 (3~5분)
+- 경로 찾기 단계 필요
+
+**실행:**
+```bash
+# 1. NVM 환경 로드
+export NVM_DIR="$HOME/.nvm"
+[ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"
+
+# 2. PM2 프로세스 중지
+pm2 stop frontend
+
+# 3. 현재 앱 격리
+mv ~/frontend/app ~/frontend/app_failed_$(date +%Y%m%d%H%M%S)
+
+# 4. 새 디렉토리 생성
+mkdir -p ~/frontend/app
+
+# 5. 안정 버전 tar.gz 압축 해제 (타임스탬프 수정 필요)
+tar -xzf ~/frontend/release/frontend-20260127153018.tar.gz -C ~/frontend/app
+
+# 6. 애플리케이션 경로 찾기 및 이동
+cd ~/frontend/app
+ACTUAL_APP_DIR=$(find . -name "server.js" -type f | head -n 1 | xargs dirname)
+cd $ACTUAL_APP_DIR
+
+# 7. PM2 재시작
+pm2 restart frontend
+```
+
+---
+
+### Step 4: 서비스 상태 및 Health Check 수행
+```bash
+# 1. 서비스 상태 확인
+pm2 status frontend
+```
+
+```bash
+# 2. PM2 로그 확인 (에러 없는지)
+pm2 logs frontend --lines 20
+```
+
+```bash
+# 3. Health Check (10초 대기 후)
+sleep 10
+curl -f http://localhost:3000
+```
+
+**Health Check 실패 시:**
+```bash
+# PM2 에러 로그 확인
+pm2 logs frontend --err --lines 50
+
+# 일반적인 원인:
+# - Node.js 버전 불일치 (NVM 환경 미로드)
+# - 포트 충돌 (3000 포트 사용 중)
+# - 환경 변수 누락 (.env 파일)
+# - 잘못된 경로에서 PM2 실행
+```
+
+---
+
+### Step 5: 문제 버전 격리
+```bash
+# tar.gz 파일 격리
+cd ~/frontend/release
+mv frontend-20260128001026.tar.gz frontend-20260128001026.tar.gz.failed
+
+# 실패한 앱 디렉토리는 Step 3에서 이미 app_failed_*로 이동됨
+# 필요 시 추가 격리
+cd ~/frontend
+ls -lht | grep app_failed  # 실패 디렉토리 확인
+```
+
+**격리 이유:**
+- tar.gz와 디렉토리 모두 보관하여 사후 분석
+- Part 4.1에서 아카이빙 또는 완전 삭제
+
+---
+
+### 롤백 검증 체크리스트
+
+- [ ] `pm2 status frontend`가 `online`인가?
+- [ ] PM2 로그에 에러가 없는가?
+- [ ] `curl http://localhost:3000`이 200 응답하는가?
+- [ ] 브라우저에서 실제 페이지가 정상 로딩되는가?
+- [ ] Nginx를 통한 외부 접속이 정상인가? (있는 경우)
+- [ ] PM2 `restarts` 횟수가 증가하지 않는가? (5분 관찰)
+- [ ] 문제 버전이 `.failed`로 격리되었는가?
+
+<br/>
+
 ## 2.3 AI 롤백
+### 전제 조건 (시스템 구조 이해)
+
+**배포 구조**
+- **실행 파일**: `/home/ubuntu/ai/current` (심볼릭 링크)
+- **실제 배포 디렉토리**: `/home/ubuntu/ai/release/YYYYMMDDHHMMSS`
+- **압축 파일**: `/home/ubuntu/ai/release/ai-app-YYYYMMDDHHMMSS.zip`
+- **가상 환경**: `/home/ubuntu/ai/venv` (모든 배포 버전이 공유)
+- **서비스 관리**: `systemd (ai-service.service)`
+
+**동작 원리**
+1. GitHub Actions가 FastAPI 애플리케이션을 zip으로 압축하여 배포
+2. 배포 스크립트가 zip을 `/home/ubuntu/ai/release/YYYYMMDDHHMMSS` 디렉토리에 압축 해제
+3. `current` 심볼릭 링크를 새 디렉토리로 변경
+4. 공유 가상환경(`venv`)에서 `requirements.txt` 의존성 설치
+5. systemd가 심볼릭 링크를 통해 애플리케이션 실행
+6. 롤백 시 심볼릭 링크를 이전 버전으로 변경하고 **의존성 동기화 필수**
+
+**⚠️ 중요: 가상환경 공유 구조**
+- 모든 배포 버전이 하나의 `venv`를 공유
+- 롤백 시 코드만 변경하면 의존성 버전 불일치 발생 가능
+- **반드시 `requirements.txt` 재설치 필요**
+
+**롤백 방법 선택 가이드**
+- **방법 A (백업 디렉토리)**: 빠른 복구가 필요한 긴급 상황
+- **방법 B (zip 재압축)**: 배포 디렉토리 손상 시 또는 확실한 복구가 필요한 경우
+
+---
+
+### Step 1: 서버 접속 및 상황 파악
+```bash
+# 현재 실행 중인 버전(심볼릭 링크) 확인
+ls -lh ~/ai/current
+```
+
+**예시 출력:**
+```bash
+lrwxrwxrwx 1 ubuntu ubuntu 38 Jan 28 03:21 /home/ubuntu/ai/current
+-> /home/ubuntu/ai/release/20260128032137
+```
+
+```bash
+# 서비스 상태 확인
+sudo systemctl status ai-service
+```
+
+---
+
+### Step 2: 사용 가능한 이전 버전 확인
+
+#### 배포 디렉토리 확인
+```bash
+# release 디렉토리의 배포 파일 목록 (시간 역순 정렬)
+ls -lht ~/ai/release/ | grep ^d
+```
+
+**예시 출력:**
+```bash
+drwxrwxr-x 5 ubuntu ubuntu 4.0K Jan 28 03:21 20260128032137  ← 현재 실행 중
+drwxrwxr-x 5 ubuntu ubuntu 4.0K Jan 27 07:48 20260127074756  ← 이전 버전
+drwxrwxr-x 5 ubuntu ubuntu 4.0K Jan 27 07:23 20260127072141
+drwxrwxr-x 7 ubuntu ubuntu 4.0K Jan 26 15:10 20260126151006
+drwxrwxr-x 7 ubuntu ubuntu 4.0K Jan 26 13:37 20260126133701
+```
+
+#### zip 파일 확인
+```bash
+# release 디렉토리의 압축 파일 목록 (시간 역순 정렬)
+ls -lht ~/ai/release/*.zip
+```
+
+**예시 출력:**
+```bash
+-rw-rw-r-- 1 ubuntu ubuntu 157K Jan 28 03:21 ai-app-20260128032137.zip  ← 현재 배포
+-rw-rw-r-- 1 ubuntu ubuntu 157K Jan 27 07:47 ai-app-20260127074756.zip  ← 이전 버전
+-rw-rw-r-- 1 ubuntu ubuntu 157K Jan 27 07:20 ai-app-20260127072141.zip
+-rw-rw-r-- 1 ubuntu ubuntu 221K Jan 26 15:00 ai-app-20260126151006.zip
+-rw-rw-r-- 1 ubuntu ubuntu 221K Jan 26 13:35 ai-app-20260126133701.zip
+```
+
+**안정 버전 선택 기준:**
+1. **배포 직후 장애**: 바로 이전 버전 선택 (`20260127074756`)
+2. **의존성 문제 의심**: 크게 달라지기 전 버전 선택
+3. **확실한 안정 버전**: Git 태그와 비교하여 검증된 버전 선택
+
+---
+
+### Step 3: 롤백 방법 선택
+
+#### 방법 A: 백업 디렉토리 복원 (빠름, 2~3분)
+
+**장점:**
+- 디렉토리가 이미 존재하여 빠른 복구
+- 압축 해제 시간 불필요
+
+**단점:**
+- 디렉토리 손상 시 실패 가능
+- 파일 권한 문제 가능성
+
+**실행:**
+```bash
+# 1. 서비스 중지
+sudo systemctl stop ai-service
+
+# 2. 심볼릭 링크를 이전 안정 버전 디렉토리로 변경 (타임스탬프 수정 필요)
+ln -sfn /home/ubuntu/ai/release/20260127074756 /home/ubuntu/ai/current
+
+# 3. 변경 확인
+ls -lh ~/ai/current
+
+# 4. 의존성 패키지 롤백 (가상환경 공유 구조 대응)
+# 이전 버전의 requirements.txt로 패키지를 다시 맞춤
+source ~/ai/venv/bin/activate
+uv pip install -r ~/ai/current/requirements.txt
+
+# 5. 서비스 재시작
+sudo systemctl start ai-service
+```
+
+**⚠️ 의존성 동기화가 중요한 이유:**
+```bash
+# 예시 시나리오:
+# v1.0 배포 시: fastapi==0.109.0 설치 (venv에 설치됨)
+# v1.1 배포 시: fastapi==0.110.0 설치 (venv 업데이트)
+# v1.1 롤백 시: 코드는 v1.0이지만 venv는 fastapi==0.110.0 상태
+# → 버전 불일치로 런타임 에러 발생 가능
+
+# 따라서 롤백 시 requirements.txt 재설치 필수!
+```
+
+---
+
+#### 방법 B: zip 아티팩트 기반 복구 (권장, 3~5분)
+
+**장점:**
+- 원본 배포 파일에서 복원 (100% 신뢰)
+- GitHub Actions 검증 완료된 버전
+- 디렉토리 손상과 무관
+
+**단점:**
+- 압축 해제 시간 소요 (3~5분)
+
+**실행:**
+```bash
+# 1. 복구할 대상 날짜 변수 지정 (타임스탬프 수정 필요)
+TARGET_TIMESTAMP="20260127074756"
+TARGET_DIR="/home/ubuntu/ai/release/$TARGET_TIMESTAMP"
+ZIP_FILE="/home/ubuntu/ai/release/ai-app-$TARGET_TIMESTAMP.zip"
+
+# 2. 서비스 중지
+sudo systemctl stop ai-service
+
+# 3. 기존 폴더가 있다면 충돌 방지를 위해 백업 (선택)
+if [ -d "$TARGET_DIR" ]; then
+    mv "$TARGET_DIR" "${TARGET_DIR}_corrupted"
+fi
+
+# 4. 디렉토리 생성 및 압축 해제
+mkdir -p "$TARGET_DIR"
+unzip -q "$ZIP_FILE" -d "$TARGET_DIR"
+
+# 5. 심볼릭 링크 교체
+ln -sfn "$TARGET_DIR" /home/ubuntu/ai/current
+
+# 6. 의존성 패키지 동기화
+# 가상환경은 공유되므로, 복구된 버전의 requirements.txt로 다시 설치해야 함
+source ~/ai/venv/bin/activate
+uv pip install -r ~/ai/current/requirements.txt
+
+# 7. 서비스 재시작
+sudo systemctl start ai-service
+```
+
+**스크립트 활용 권장:**
+```bash
+# ~/rollback-ai.sh로 저장하여 재사용
+chmod +x ~/rollback-ai.sh
+./rollback-ai.sh 20260127074756  # 타임스탬프를 인자로 전달
+```
+
+---
+
+### Step 4: 서비스 상태 및 Health Check 수행
+```bash
+# 1. 서비스 상태 확인
+sudo systemctl status ai-service --no-pager
+```
+
+```bash
+# 2. Health Check (10초 대기 후)
+sleep 10
+curl -f http://localhost:8000/api/v1/health
+```
+
+**Health Check 실패 시:**
+```bash
+# 로그 확인
+sudo journalctl -u ai-service.service --since "2 minutes ago" -n 100
+
+# 일반적인 원인:
+# - Vector DB 연결 실패
+# - RunPod API Key 문제
+# - 의존성 버전 충돌 (requirements.txt 미설치)
+# - 포트 충돌 (8000 포트 사용 중)
+# - 환경 변수 누락 (.env 파일)
+```
+
+---
+
+### Step 5: 문제 버전 격리
+```bash
+# 디렉토리 격리
+cd ~/ai/release
+mv 20260128032137 20260128032137.failed
+
+# zip 파일 격리
+mv ai-app-20260128032137.zip ai-app-20260128032137.zip.failed
+```
+
+**격리 이유:**
+- 디렉토리와 zip 모두 보관하여 사후 분석
+- 특히 의존성 문제 디버깅 시 `requirements.txt` 비교 필요
+- Part 4.1에서 아카이빙 또는 완전 삭제
+
+---
+
+### 롤백 검증 체크리스트
+
+- [ ] 심볼릭 링크가 올바른 버전을 가리키는가?
+- [ ] `systemctl status ai-service`가 `active (running)`인가?
+- [ ] Health Check가 정상 응답하는가?
+- [ ] 실제 AI API 엔드포인트가 정상 응답하는가? (추천/검색 등)
+- [ ] Vector DB 연결이 정상인가?
+- [ ] RunPod API 호출이 정상인가?
+- [ ] Prometheus에서 메트릭 수집이 재개되었는가?
+- [ ] 의존성이 올바르게 설치되었는가? (`pip list` 확인)
+- [ ] 문제 버전이 `.failed`로 격리되었는가?
+
+
+<br/>
+
 ## 2.4 GitHub Actions 재실행 롤백
 
 ---
