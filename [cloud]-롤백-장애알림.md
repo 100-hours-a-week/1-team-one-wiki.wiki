@@ -1200,7 +1200,337 @@ node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes
 <br/>
 
 ## 3.2 감지 시스템 구축
+### 3.2.1 현재 구축된 시스템
 
+#### CI/CD 실패 알림 (구축 완료)
+
+- 시스템: GitHub Actions + Discord Webhook
+- 트리거: CI/CD 파이프라인 실패 (Build, Test, Deploy)
+- 알림 채널: Discord
+- 커버 범위: 배포 장애
+
+**현재 동작:**
+- PR 대상 CI (Build/Test) 실패 → Discord 알림
+- 병합 후 CD (Deploy/Health Check) 실패 → Discord 알림
+
+**알림 정보:**
+- Repository
+- Merge To (dev/main)
+- Triggered By
+- Commit/PR 제목
+- Actions Log 링크
+
+---
+
+#### 메트릭 수집 시스템 (구축 완료)
+
+**시스템**: Prometheus + Grafana + Alertmanager + Discord Webhook
+
+**위치**: 별도 모니터링 서버 (VM: `raisedeveloper-monitoring`)
+
+**구성:**
+```
+~/monitoring/
+├── prometheus/
+│   ├── prometheus.yml        # Prometheus 설정
+│   └── alert.rules.yml       # Alert 규칙 정의
+├── alertmanager/
+│   └── alertmanager.yml      # Alertmanager 설정
+├── grafana/
+└── docker-compose.yml
+```
+
+**수집 대상:**
+- **Prometheus 자체**: `localhost:9090`
+- **Backend**: Spring Boot Actuator (`10.0.2.2:8080/api/actuator/prometheus`)
+- **System**: Node Exporter (`10.0.2.2:9100`)
+- **AI Server**: FastAPI (`10.0.2.2:8000/metrics`)
+- **Nginx**: Nginx Exporter (`10.0.2.2:9113`)
+
+**현재 상태:**
+- Prometheus 메트릭 수집 중
+- Alertmanager 설정 완료
+- Discord Webhook 연결 완료
+- ⚠️ Alert Rules 최소 구성 (백엔드 critical 구현 완료)
+- 추가 Alert Rules 작성 필요
+
+**현재 활성화된 Alert:**
+```yaml
+- prometheusDown (Prometheus 자체 다운)
+- backendDown (Backend 서비스 다운)
+- BackendCriticalErrorRate (5xx 에러율 30% 이상)
+```
+
+---
+
+### 3.2.2 Alert Rules 추가 작성
+
+> 현재 최소한의 Alert만 설정된 상태. Part 3.1에서 정의한 장애를 감지하기 위해 추가 Alert Rules 작성 필요
+
+#### Alert Rules 구조
+
+**파일**: `~/monitoring/prometheus/alert.rules.yml`
+```yaml
+groups:
+  - name:    # 그룹명 (예: backend_alerts, system_alerts)
+    interval:        # 평가 주기 (예: 30s)
+    rules:
+      - alert:      # Alert 이름
+        expr:          # 장애 조건 (Prometheus Query Language)
+        for:         # 조건 지속 시간 (예: 1m, 5m)
+        labels:
+          severity:     # critical, high, medium, low
+          service:       # backend, frontend, ai, infrastructure
+          team:          # backend, frontend, devops
+        annotations:
+          summary:       # 알림 제목
+          description:   # 알림 본문
+```
+
+---
+
+#### Backend Critical Alert 예시 
+
+**현재 설정:**
+```yaml
+- name: backend_alerts
+  interval: 30s
+  rules:
+    # Critical: 서비스 완전 다운
+    - alert: backendDown
+      expr: up{job="spring-boot-backend"} == 0
+      for: 1m
+      labels:
+        severity: critical
+        service: backend
+        team: backend
+      annotations:
+        summary: "Backend Service Down"
+        description: "Backend 서버가 1분간 응답하지 않습니다. 즉시 확인 필요."
+
+    # Critical: 5xx 에러율 30% 이상
+    - alert: BackendCriticalErrorRate
+      expr: |
+        (
+          sum(rate(http_server_requests_seconds_count{status=~"5..",job="spring-boot-backend"}[1m]))
+          /
+          sum(rate(http_server_requests_seconds_count{job="spring-boot-backend"}[1m]))
+        ) > 0.30
+      for: 1m
+      labels:
+        severity: critical
+        service: backend
+        team: backend
+      annotations:
+        summary: "Backend 5xx error"
+        description: "1분간 5xx 에러율이 30% 이상입니다. 대부분의 요청 실패 중."
+```
+
+---
+
+#### Alert Rules 작성 원칙
+
+**1. 그룹화**
+- 서비스별로 그룹 분리 (`backend_alerts`, `system_alerts`, `ai_alerts`)
+- 현재 `backend_alerts` 존재
+- 필요 시 `system_alerts`, `ai_alerts` 등 추가
+
+**2. 평가 주기 (`interval`)**
+- 기본값: `30s` (현재 설정과 동일)
+- 메트릭 수집 주기(`scrape_interval: 15s`)의 2배
+
+**3. 지속 시간 (`for`)**
+- **Critical**: 1~2분 (즉각 대응)
+- **High**: 2~5분 (일시적 spike 필터링)
+- **Medium**: 5~10분 (추세 확인)
+
+**4. 에러율 계산 시 주의**
+- 트래픽이 적을 때 오탐 방지:
+```promql
+AND
+sum(rate(http_server_requests_seconds_count{job="spring-boot-backend"}[5m])) > 1
+```
+- 최소 1 RPS 조건 추가
+
+---
+
+#### ⚠️ Alert Rules 작성 시 주의사항
+
+**1. Alert 피로도 (Alert Fatigue) 방지**
+- 너무 많은 알림 → 중요한 알림 놓침
+- **원칙**: Critical/High만 즉각 알림, Medium/Low는 억제적 설정
+
+**2. `for` 지속 시간**
+- `for: 0` 절대 금지 (일시적 spike 반응)
+- 최소 1분 이상 권장
+
+**3. 초기 임계치 전략**
+- **초기 2주**: 임계치 높게, `for` 시간 길게 (오탐 방지)
+- **안정화 후**: Grafana 데이터 분석 후 점진적 조정
+
+---
+
+#### Alert Rules 배포 절차
+
+**Step 1: 설정 파일 수정**
+```bash
+# 모니터링 서버 접속
+ssh -i <keyfile> ubuntu@<모니터링_서버_ip>
+
+# Alert Rules 편집
+cd ~/monitoring/prometheus
+nano alert.rules.yml
+```
+
+**Step 2: 설정 검증**
+```bash
+# Prometheus 설정 검증
+docker exec prometheus promtool check config /etc/prometheus/prometheus.yml
+
+# Alert Rules 검증
+docker exec prometheus promtool check rules /etc/prometheus/alert.rules.yml
+```
+
+**성공 출력:**
+```
+Checking /etc/prometheus/prometheus.yml
+  SUCCESS: ... is valid prometheus config file syntax
+
+Checking /etc/prometheus/alert.rules.yml
+  SUCCESS: X rules found
+```
+
+**Step 3: Prometheus 재시작**
+```bash
+cd ~/monitoring
+docker-compose restart prometheus
+```
+
+**Step 4: 동작 확인**
+
+**Prometheus UI** (`http://<모니터링서버IP>:9090`):
+1. `Status` → `Rules`: Alert 규칙 로드 확인
+2. `Alerts`: Alert 상태 확인 (Inactive/Pending/Firing)
+
+**Alertmanager UI** (`http://<모니터링서버IP>:9093`):
+- Alert 그룹화 상태 확인
+
+**Discord 알림 테스트:**
+- 의도적으로 서비스 중지하여 Alert 발생 확인
+- Discord 채널에 알림 도착 확인
+
+---
+
+### 3.2.3 모니터링 서버 장애 시 대응
+
+> Prometheus, Grafana 등 모니터링 인프라 자체에 문제가 발생한 경우
+
+#### 예상 증상
+- Discord 알림이 예상 시간에 오지 않음
+- Grafana, Prometheus UI 접속 불가
+
+#### 원인 진단 절차
+
+**Step 1: 모니터링 서버 네트워크 확인**
+```bash
+# 로컬/운영 서버에서 모니터링 서버 ping 테스트
+ping -c 3 
+
+# 각 서비스 포트 확인
+nc -zv  3000  # Grafana
+nc -zv  9090  # Prometheus
+nc -zv  9093  # Alertmanager
+```
+
+**판단:**
+- ping 실패 → 모니터링 서버 다운 또는 네트워크 문제
+- ping 성공, 포트 실패 → Docker 컨테이너 문제
+
+**Step 2: 모니터링 서버 접속 및 상태 확인**
+```bash
+# 1. 모니터링 서버 접속
+ssh -i <keyfile> ubuntu@<모니터링_서버_ip>
+
+# 2. 시스템 리소스 확인
+top
+free -h
+df -h
+
+# 3. Docker daemon 확인
+sudo systemctl status docker
+
+# 4. 컨테이너 상태 확인
+docker ps -a
+```
+
+**확인 사항:**
+- 디스크 공간 부족 → 로그 파일 정리 필요
+- 메모리 부족 → 컨테이너 재시작 또는 서버 재부팅 필요
+- 컨테이너 status: `exited`, `restarting` → 컨테이너 문제
+
+**Step 3: 로그 확인 (선택)**
+```bash
+# Prometheus 로그
+docker logs prometheus --tail 100
+
+# Alertmanager 로그
+docker logs alertmanager --tail 100
+
+# Discord Webhook 로그
+docker logs discord-webhook --tail 100
+
+# Grafana 로그
+docker logs grafana --tail 100
+```
+
+---
+
+#### 복구 절차
+
+**Case 1: 컨테이너 정지 (가장 흔한 경우)**
+```bash
+cd ~/monitoring
+docker compose down
+docker compose up -d
+
+# 또는 개별 재시작
+docker restart prometheus
+docker restart alertmanager
+docker restart discord-webhook
+docker restart grafana
+```
+
+**Case 2: 디스크 공간 부족**
+```bash
+# 1. 디스크 사용량 확인
+df -h
+
+# 2. Docker 시스템 정리 (미사용 이미지, 컨테이너, 볼륨 삭제)
+docker system prune -a --volumes
+
+# 3. Prometheus 데이터 보관 기간 축소
+# prometheus.yml에 추가:
+# global:
+#   storage.tsdb.retention.time: 7d  # 기본 15일 → 7일
+
+# 4. 컨테이너 재시작
+cd ~/monitoring
+docker compose restart
+```
+
+**Case 3: 메모리 부족**
+```bash
+# 1. 메모리 사용량 확인
+free -h
+docker stats --no-stream
+
+# 2. 메모리 정리
+sync; echo 3 > /proc/sys/vm/drop_caches
+
+# 3. 컨테이너 재시작
+cd ~/monitoring
+docker compose restart
+```
 
 <br/>
 
