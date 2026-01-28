@@ -1535,6 +1535,317 @@ docker compose restart
 <br/>
 
 ## 3.3 심각도별 대응 절차
+### 3.3.1 전체 프로세스 플로우
+```
+1. 장애 발생
+2. Prometheus → Alert Rules 평가
+3. Alert 조건 충족 + for 시간 경과
+4. Alertmanager → Alert 수신 및 그룹화
+5. Discord → 알림 발송
+6. 담당자 → 알림 확인
+7. 상황 파악 (Prometheus, Grafana, 로그)
+8. 심각도 판단 및 대응 결정
+9. 조치 실행 (롤백 / 재시작 / 모니터링)
+10. Health Check 및 정상화 확인
+11. 사후 조치 (로그 분석, Incident Report)
+```
+
+---
+
+### 3.3.2 Critical 장애 대응
+
+#### 주요 원칙
+
+- **속도 우선**: 원인 분석보다 복구 우선
+- **롤백 Default**: 의심스러우면 일단 롤백
+- **5분 목표**: Alert 수신부터 복구까지 5분 이내
+
+---
+
+#### 대응 절차
+
+**Step 1: Discord 알림 수신 (즉시 확인, 5분 이내)**
+
+**Discord 알림 예시:**
+```
+🚨 [CRITICAL] Backend Service Down
+Service: backend
+Team: backend
+Description: Backend 서버가 1분간 응답하지 않습니다. 즉시 확인 필요.
+Time: 2026-01-28 15:30:00
+```
+
+---
+
+**Step 2: 1차 상황 파악 (30초 이내)**
+
+**Prometheus UI 확인** (`http://<모니터링서버IP>:9090/alerts`)
+- Alert 이름 및 상태 확인 (Firing)
+- 언제부터 발생했는지 확인
+
+**Grafana 대시보드 확인** (선택)
+- 메트릭 급변 확인 (서비스 다운 시 생략 가능)
+
+---
+
+**Step 3: 즉시 조치 결정 (1분 이내)**
+
+**배포 직후 발생했는가?**
+```bash
+# 최근 배포 시간 확인
+ls -lht ~/backend/release/ | head -3
+```
+- **YES** → 🔴 **즉시 롤백** (Part 1.2로 이동)
+- **NO** → 다음 판단으로
+
+**서비스가 완전히 다운되었는가?**
+- **BackendDown, FrontendDown, AIDown Alert**
+  - 원인 불명 → 🔴 **즉시 롤백**
+  - 배포 이력 없음 → 다음 판단으로
+
+**5xx 에러율 30% 이상인가?**
+- **BackendCriticalErrorRate Alert**
+  - → 🔴 **즉시 롤백** (Part 1.2로 이동)
+
+**Health Check 실패인가?**
+- **BackendHealthCheckFailed Alert**
+  - 배포 직후 → 🔴 **즉시 롤백**
+  - 그 외 → 로그 확인 후 판단
+
+---
+
+**Step 4: 조치 실행**
+
+**롤백 실행 (Part 1.2 참조)**
+```bash
+# Backend 예시
+sudo systemctl stop backend
+ln -sf ~/backend/release/backend-YYYYMMDDHHMMSS.jar ~/backend/backend.jar
+sudo systemctl start backend
+```
+
+**또는 서비스 재시작 (배포 이력 없고 다운된 경우)**
+```bash
+# Backend
+sudo systemctl restart backend
+
+# Frontend
+pm2 restart frontend
+
+# AI
+sudo systemctl restart ai-service
+```
+
+---
+
+**Step 5: Health Check (롤백/재시작 후 1분 이내)**
+```bash
+# Backend
+curl -f http://localhost:8080/api/actuator/health
+
+# Frontend
+curl -f http://localhost:3000
+
+# AI
+curl -f http://localhost:8000/api/v1/health
+```
+
+**정상 응답 확인:**
+- HTTP 200 OK
+- `{"status":"UP"}` 또는 정상 HTML/JSON
+
+**Prometheus에서 Alert Resolved 확인:**
+- Prometheus UI → Alerts → 해당 Alert가 Inactive 상태로 변경
+
+---
+
+**Step 6: 팀 알림**
+
+**Discord에 복구 완료 공지:**
+```
+✅ [RESOLVED] Backend Service Recovered
+복구 시간: 2026-01-28 15:35:00
+조치 내용: v0.0.2로 롤백 완료
+담당자: @James, @Mika
+```
+
+---
+
+**Step 7: 사후 조치**
+
+- [ ] **로그 분석** (Part 4.1 참조)
+- [ ] **문제 버전 격리** (`.failed` 확장자)
+- [ ] **Incident Report 작성** (24시간 이내)
+
+---
+
+### 3.3.3 High 장애 대응
+
+#### 주요 원칙
+
+- **관측 후 판단**: 즉시 롤백보다는 상황 파악 우선
+- **2차 상황 파악**: 로그, 메트릭 추이 확인
+- **15분 목표**: Alert 수신부터 조치 결정까지 15분 이내
+
+---
+
+#### 대응 절차
+
+**Step 1: Discord 알림 수신 (확인, 15분 이내)**
+
+**Discord 알림 예시:**
+```
+⚠️ [HIGH] Backend 5xx 에러율 높음
+Service: backend
+Team: backend
+Description: 5분간 5xx 에러율이 10% 이상입니다.
+Time: 2026-01-28 15:30:00
+```
+
+---
+
+**Step 2: 1차 상황 파악 (2분 이내)**
+
+**Prometheus UI 확인:**
+- Alert 상세 확인 (Firing 시간, 조건)
+
+**Grafana 대시보드 확인:**
+- 메트릭 추이 확인 (최근 5분/10분)
+- 급격한 증가인지 점진적 증가인지 판단
+
+---
+
+**Step 3: 2차 상황 파악 (5분 이내)**
+
+**서버 로그 확인:**
+```bash
+# Backend
+sudo journalctl -u backend.service --since "10 minutes ago" -p err -n 50
+
+# Frontend
+pm2 logs frontend --lines 50 --err
+
+# AI
+sudo journalctl -u ai-service.service --since "10 minutes ago" -p err -n 50
+```
+
+**에러 패턴 분석:**
+- 특정 API 엔드포인트 오류인가?
+- DB 연결 오류인가?
+- 외부 API (RunPod, Vector DB) 오류인가?
+- NullPointerException, OutOfMemoryError 등 코드 오류인가?
+
+**외부 서비스 상태 확인:**
+```bash
+# DB 연결 확인
+# Backend의 경우 Health Check에 포함됨
+curl http://localhost:8080/api/actuator/health | jq '.components.db'
+
+# Redis 확인 (있는 경우)
+redis-cli ping
+
+# AI 의존성 확인
+curl http://localhost:8000/api/v1/health
+```
+
+---
+
+**Step 4: 조치 결정 (5분 이내)**
+
+**배포 직후 + 에러 급증인가?**
+- **YES** → 🔴 **롤백** (Part 1.2로 이동)
+
+**메모리/CPU 고갈인가?**
+- **YES** → 🟡 **재시작**
+```bash
+# 리소스 확인
+top -bn1 | head -20
+free -h
+
+# 재시작
+sudo systemctl restart backend  # 또는 pm2 restart frontend
+```
+
+**일시적 spike인가?**
+- Grafana에서 5분 추이 확인
+- 현재 에러율이 감소 추세 → 🟢 **모니터링 계속** (10분 관찰)
+
+**외부 서비스 문제인가?**
+- DB, Redis, RunPod 등 확인
+- 해당 서비스 복구 또는 우회 로직 적용
+
+**지속적인 문제인가?**
+- 에러율이 계속 유지되거나 증가 → 🟡 **롤백 또는 재시작**
+
+---
+
+**Step 5: 조치 실행**
+
+결정에 따라 실행:
+- **롤백**: Part 1.2 참조
+- **재시작**: 위 명령어 사용
+- **모니터링**: Grafana에서 추이 관찰
+
+**조치 중 상태 모니터링:**
+- 에러율 변화 확인
+- 응답 시간 변화 확인
+- 메모리/CPU 사용량 변화 확인
+
+---
+
+**Step 6: Health Check 및 추이 확인 (10분)**
+
+**Health Check 정상 확인:**
+```bash
+curl -f http://localhost:8080/api/actuator/health
+```
+
+**Grafana에서 메트릭 정상화 확인:**
+- 에러율 감소 확인
+- 응답 시간 정상화 확인
+- 리소스 사용량 안정화 확인
+
+**10분간 재발 모니터링:**
+- Prometheus Alert가 다시 Firing되지 않는지 확인
+- Grafana 메트릭이 안정적인지 확인
+
+---
+
+**Step 7: 팀 알림**
+
+**Discord에 상황 공유:**
+```
+✅ [RESOLVED] Backend 5xx 에러율 정상화
+복구 시간: 2026-01-28 15:45:00
+조치 내용: DB Connection Pool 증가 (max=10 → max=20)
+원인: DB 쿼리 지연으로 인한 Connection Pool 고갈
+담당자: @James, @Mika
+```
+
+---
+
+**Step 8: 사후 조치**
+
+- [ ] **로그 분석** (Part 4.1)
+- [ ] **근본 원인 파악**
+- [ ] **필요 시 Incident Report 작성**
+- [ ] **임계치 조정 필요 시 Alert Rules 수정**
+
+---
+
+### 3.3.4 Medium/Low 장애 대응
+
+**Medium 장애:**
+- 1시간 이내 확인
+- 로그 분석 → 추세 확인 → 필요 시 조치
+- 대부분 모니터링으로 대응
+
+**Low 장애:**
+- 24시간 이내 확인
+- 장기 추세 분석
+- 예방적 조치 (리소스 증설, 코드 최적화 등)
+
+---
 
 ---
 <br/>
