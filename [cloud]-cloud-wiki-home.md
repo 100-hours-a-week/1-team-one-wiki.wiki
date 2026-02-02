@@ -38,3 +38,15 @@ GCP 기반 인프라 IaC 변환 (Terraform)
 
 ### [[알림 서비스 SLI/SLO 및 배포 검증 기준 | [cloud]-SLI-SLO-배포검증]]
 알림 서비스의 신뢰성 지표와 Error Budget 기반 배포 제어 정책 (MVP v1 기준)
+
+---
+
+## 이슈 리포트
+
+| 날짜 | 제목 | 유형 | 링크 |
+|------|------|------|------|
+| 2025-01-29 | Nginx Worker 커넥션 고갈 장애 | 장애 | [📄Report](https://github.com/100-hours-a-week/1-team-one-cloud/blob/dev/.github/ISSUE_REPORTS/26-01-29-ISSUE_REPORT.md) |
+
+> 💡 **이슈 리포트 작성 가이드**
+> - 장애/이슈 발생 시 `.github/ISSUE_REPORTS/` 경로에 `YY-MM-DD-ISSUE_REPORT.md` 형식으로 작성
+> - 작성 후 위 표에 날짜, 제목, 유형, 링크 추가
