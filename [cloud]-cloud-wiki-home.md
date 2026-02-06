@@ -55,6 +55,7 @@ GCP 기반 인프라 IaC 변환 (Terraform)
 |------|------|------|------|
 | 2025-01-29 | Nginx Worker 커넥션 고갈 장애 | 장애 | [📄Report](https://github.com/100-hours-a-week/1-team-one-cloud/blob/dev/.github/ISSUE_REPORTS/26-01-29-ISSUE_REPORT.md) |
 | 2025-02-03 | 병목 구간 파악을 위한 부하 테스트 | 장애 | [📄Report](https://github.com/100-hours-a-week/1-team-one-cloud/blob/dev/.github/ISSUE_REPORTS/26-02-03-ISSUE_REPORT.md) |
+| 2025-02-05 | DDoS 공격으로 인한 서비스 장애 및 대응 보고서 | 장애 | [📄Report](https://github.com/100-hours-a-week/1-team-one-cloud/blob/dev/.github/ISSUE_REPORTS/26-02-05-ISSUE-REPORT.md) |
 
 > 💡 **이슈 리포트 작성 가이드**
 > - 장애/이슈 발생 시 `.github/ISSUE_REPORTS/` 경로에 `YY-MM-DD-ISSUE_REPORT.md` 형식으로 작성
