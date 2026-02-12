@@ -3,7 +3,7 @@
 - 📸 [[Photo | photo]]
 
 ## 📚 팀 위키
-- 🎨 [[Frontend Wiki | [FE-wiki](https://github.com/100-hours-a-week/1-team-one-fe/wiki)]]
+- 🎨 [[Frontend Wiki | https://github.com/100-hours-a-week/1-team-one-fe/wiki]]
 - ⚙️ [[Backend Wiki | https://github.com/100-hours-a-week/1-team-one-be/wiki]]
 - ☁️ [[Cloud Wiki | [cloud]-cloud-wiki-home]]
 - 🤖 [[AI Wiki | AI-wiki]]
