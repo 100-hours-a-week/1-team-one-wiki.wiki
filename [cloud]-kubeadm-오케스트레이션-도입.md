@@ -5,12 +5,14 @@
 ## 1.1 현재 시스템의 한계점 분석
 ### 1.1.1 현재 아키텍처의 구성 및 특징
 현재 서비스는 **서비스별 인스턴스 분리 전략**을 채택하고 있다.
-- Frontend 서버 (ASG: 2~10대)
-- Backend 서버 (ASG: 2~10대)
-- AI Server (ASG: 2~10대)
-- Redis (단일 EC2, 향후 Master–Replica 전환 예정)
-- ChromaDB (단일 EC2)
-- PostgreSQL (RDS)
+- Frontend 서버 (t3.small, ASG: 1~4대)
+- Backend 서버 (t3.medium, ASG: 2~6대)
+- AI Server (t3.small, ASG: 1~4대)
+- MySQL (RDS)
+- Redis (단일 EC2)
+- Kafka (단일 EC2)
+- Qdrant (단일 EC2)
+
    
 **장점**
 - 물리적 격리를 통한 장애 전파 방지
@@ -21,7 +23,7 @@
 
 그러나 컨테이너의 **배치·확장·복구 단위가 인스턴스에 고정**되어 있어, 서비스(워크로드) 단위의 운영 표준화와 자동화를 적용하기에는 구조적 한계가 존재한다.     
 
-특히 서비스 수가 증가하고(Frontend, Backend, AI, Cache, DB, Vector DB + MQ 예정 등),
+특히 서비스 수가 증가하고(Frontend, Backend, AI, Cache, DB, Vector DB, Message Que 등),
 각 서비스의 워크로드 특성과 운영 요구사항이 서로 달라질수록
 서버(인스턴스) 중심 운영의 한계가 점차 명확해진다.
 
@@ -60,15 +62,15 @@ Docker 이미지는 공통으로 사용하고 있으나, 실제 실행·운영 �
 - **Backend / AI**
   - Parameter Store 등을 통한 런타임 주입이 가능하지만,
   - 이는 인스턴스 UserData 또는 실행 스크립트에 의존한다.
-- **Redis / ChromaDB**
+- **Redis / Qdrant**
   - 설정 파일 또는 컨테이너 옵션 직접 수정 후 수동 재시작이 필요한 경우가 많다.
 
-→ 이로 인해 같은 설정 변경이라도 서비스별 대응 방식이 달라지고,운영 표준 문서와 관리 포인트가 서비스 수만큼 증가한다.
+→ 이로 인해 같은 설정 변경이라도 서비스별 대응 방식이 달라지고, 운영 표준 문서와 관리 포인트가 서비스 수만큼 증가한다.
 
 #### 2) 배포·롤백 자동화 수준의 불균형
 - **FE / BE / AI**
   - ASG 기반 Instance Refresh 등을 통해 비교적 자동화된 배포·롤백 가능
-- **Redis / ChromaDB**
+- **Redis / Qdrant**
   - 상태 저장(Stateful) 컴포넌트로서 단순 인스턴스 교체/복제로 운영하기 어렵고,
   - 복제, 동기화, Failover 등 추가 절차가 필요해 수동 개입 비중이 높아지기 쉽다.
 
