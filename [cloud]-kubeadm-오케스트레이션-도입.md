@@ -265,7 +265,7 @@ ALB를 통해 `/health`와 같은 서비스 API 기반 헬스체크를 구성할
 1. **Aysnc Trigger:** `Core Backend`가 `FastAPI`에 분석 요청 후 즉시 응답 반환(Non-blocking).
 2. **Internal RAG:** `FastAPI`는 내부적으로 사용자 데이터를 벡터화하고 Vector DB를 조회하여 프롬프트를 구성. 
 3. **External Inference:** `FastAPI`가 외부 LLM 서비스(`RunPod`)를 호출.
-4. **Egress:** 트래픽은 단일 NAT Gateway로 라우팅되어 인터넷 구간으로 정송.
+4. **Egress:** 트래픽은 단일 NAT Gateway로 라우팅되어 인터넷 구간으로 전송.
 4. **Result Callback:** `RunPod` 서버가 요청을 처리하고 LLM이 생성한 최종 응답을 지정된 엔드포인트로 전송하여 DB 갱신 및 알림 발송.
 
 ---
@@ -280,7 +280,7 @@ ALB를 통해 `/health`와 같은 서비스 API 기반 헬스체크를 구성할
 |역할|수량|배치 전략|산정 근거|
 |--|--|--|--|
 |Control Plane<br/>(Master Node)|1대|AZ-A (Single)|• 비용 최적화: 초기 단계에서는 단일 마스터로 운영 비용 절감.<br/>• 리스크 관리: Etcd 스냅샷의 주기적 S3 백업을 통해 노드 장애 시 복구 체계 수립.<br/>• 추후 트래픽 증가 시 Multi-Master로 확장 계획.|
-|Worker Node|2대|AZ-A, AZ-C (Multi-AZ)|• 물리적 고가용성: 데이터센터 화재 등 재난 상황에서도 최소 1개의 노드가 생존하여 서비스 지속 보장.<br/>• 최소 수량: 무중단 배포(Rolling Update)를 수행하기 위한 물리적 최소 단위.
+|Worker Node|2대|AZ-A, AZ-C (Multi-AZ)|• 물리적 고가용성: 데이터센터 화재 등 재난 상황에서도 최소 1개의 노드가 생존하여 서비스 지속 보장.<br/>• 최소 수량: 무중단(가용성 유지) 롤링 업데이트를 위한 스케줄링 여유와 장애 내성 확보 목적으로 최소 2대 권장.
 
 ---
 
