@@ -12,9 +12,12 @@
   - [2.2 데이터 흐름](#22-데이터-흐름)
   - [2.3 클러스터 토폴로지 및 노드 전략](#23-클러스터-토폴로지-및-노드-전략)
   - [2.4 네트워크 및 보안 전략](#24-네트워크-및-보안-전략)
-  - [2.5 운영 및 배포 전략](#25-운영-및-배포-전략)
+  - [2.5 핵심 컴포넌트 선정](#25-핵심-컴포넌트-선정)
 
 - [3. 운영 및 스케일링 전략](#3-운영-및-스케일링-전략)
+  - [3.1 워크로드 관리 객체 정의](#31-워크로드-관리-객체-정의)
+  - [3.2 오토스케일링 전략(HPA + CA)](#32-오토스케일링-전략hpa--ca)
+  - [3.3 장애 대응 및 배포 전략](#33-장애-대응-및-배포-전략)
 
 - [4. 상세 기술 명세](#4-상세-기술-명세)
 
@@ -276,7 +279,7 @@ ALB를 통해 `/health`와 같은 서비스 API 기반 헬스체크를 구성할
 2. **CDN & DNS:** `Route 53`을 거쳐 `CloudFront`가 정적 리소스를 캐싱 처리하여 응답 속도 최적화.
 3. **Load Balancing (Public):** 동적 요청은 `AWS ALB`로 전달됨. ALB는 2개의 가용영역(AZ-A, AZ-C)에 분산된 워커 노드의 부하 상태를 확인하여 트래픽 분산.
 4. **Cluster Entry:** ALB는 워커 노드의 `NodePort(30080)`로 트래픽을 전달.
-5. **Ingress Routing:** `Nginx Ingress Controller`가 패킷을 수신하여 경로(/api 등)를 분석 후 내부 Service로 라우팅.
+5. **Ingress Routing:** Envoy Gateway가 패킷을 수신하여 경로(/api 등)를 분석 후 내부 Service로 라우팅.
 6. **Application Processing:** `Spring Boot(BE)` 또는 `Next.js(FE)` 파드가 요청 처리.
 7. **Persistence:** 데이터 저장이 필요한 경우 `Private Subnet`의 `RDS(MySQL)` 또는 캐싱을 위해 `Redis`에 접근.
 
@@ -402,7 +405,7 @@ Worker Node는 사용자 요청을 직접 처리하는 애플리케이션 계층
     - 근거:
         1. 단일 파드 장애(OOM 등) 시 즉각적인 Failover.
         2. 배포 시 사용자가 인지하지 못하게 파드를 하나씩 교체하는 롤링 업데이트 수행을 위함
-    - 배치 제약: `requireDuringScheduling...` 옵션을 통해 반드시 서로 다른 노드(AZ)에 배치되도록 강제함.
+    - 배치 제약: preferredDuringSchedulingIgnoredDuringExecution 옵션을 통해 다른 AZ 배치를 우선하되, HPA Scale-out 시 AZ 수 초과해도 Pending 없이 스케줄링 허용.
 - AI (Fast API):
     - 수량: 2개
     - 근거: RAG 및 임베딩 작업 시 발생하는 메모리 점유와 I/O 대기 시간을 고려하여, 동시에 수행 가능한 백그라운드 작업 용량을 확보하기 위함.
@@ -425,7 +428,7 @@ IP 기반의 방화벽 규칙 대신, 논리적 그룹 ID를 참조하는 체이
 
 <br/>
 
-## 2.5 운영 및 배포 전략 (Operation & Deployment)
+## 2.5 핵심 컴포넌트 선정 
 ### 2.5.1 CNI Plugin 선정
 #### 1) CNI 후보군과 비교
 1. **AWS VPC CNI**
@@ -560,12 +563,6 @@ Helm을 도입함으로써:
 - 배포 단위를 파일 묶음이 아닌 서비스 단위로 관리 가능
 
 → Helm은 복잡도를 줄이기 위한 도구, ArgoCD는 상태를 지키기 위한 도구로 역할이 명확히 분리 가능
-
-<br/>
-
----
-
-## 2.6 고도화 전략
 
 ---
 <br/>
@@ -1488,7 +1485,7 @@ EOF
 
 ---
 
-### 4.1.5 Ingress Controller 설치 (Nginx Ingress Controller)
+### 4.1.5 Envoy Gateway 설치
 
 Nginx Ingress Controller는 **클러스터 내부 트래픽 제어 책임을 일관되게 유지**하기 위해 도입한다.
 
@@ -1543,133 +1540,6 @@ AI(FastAPI) | ghcr.io/org/devgrow-ai:1.0.0 | 8000 | ClusterIP | RunPod 호출 / 
 - 일반 설정: ConfigMap
 - 민감 값(DB password, JWT secret): Secret
 - 운영별 분기(dev/prod): Helm `values.yaml`로 분리
-
-### 4.2.3 예시 매니페스트 (Backend: Deployment + Service + Ingress)
-#### (1) Deployment (backend-deployment.yml)
-```yaml
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: backend
-  namespace: app
-  labels:
-    app: backend
-    tier: application
-spec:
-  replicas: 2  # 최소 가용성 확보 (Multi-AZ 분산)
-  
-  selector:
-    matchLabels:
-      app: backend
-  
-  # 무중단 배포 전략
-  strategy:
-    type: RollingUpdate
-    rollingUpdate:
-      maxSurge: 1          # 업데이트 시 추가 Pod 1개
-      maxUnavailable: 0    # 최소 replicas 수 유지
-  
-  template:
-    metadata:
-      labels:
-        app: backend
-        tier: application
-    spec:
-      # Multi-AZ 분산 배치
-      affinity:
-        podAntiAffinity:
-          preferredDuringSchedulingIgnoredDuringExecution:
-          - weight: 100
-            podAffinityTerm:
-              labelSelector:
-                matchExpressions:
-                - key: app
-                  operator: In
-                  values:
-                  - backend
-              topologyKey: topology.kubernetes.io/zone
-      
-      containers:
-      - name: backend
-        image: ghcr.io/org/devgrow-be:1.0.0
-        imagePullPolicy: IfNotPresent
-        
-        ports:
-        - containerPort: 8080
-          name: http
-        
-        env:
-        - name: SPRING_PROFILES_ACTIVE
-          value: "prod"
-        - name: DB_HOST
-          valueFrom:
-            configMapKeyRef:
-              name: app-config
-              key: DB_HOST
-        - name: DB_PASSWORD
-          valueFrom:
-            secretKeyRef:
-              name: app-secret
-              key: DB_PASSWORD
-        
-        resources:
-          requests:
-            cpu: "200m"
-            memory: "512Mi"
-          limits:
-            cpu: "500m"
-            memory: "1Gi" 
-        
-        # 트래픽 라우팅 조건
-        readinessProbe:
-          httpGet:
-            path: /api/health
-            port: 8080
-          initialDelaySeconds: 10
-          periodSeconds: 5
-          timeoutSeconds: 3
-          failureThreshold: 3
-        
-        # Pod 재시작 조건
-        livenessProbe:
-          httpGet:
-            path: /api/health
-            port: 8080
-          initialDelaySeconds: 30
-          periodSeconds: 10
-          timeoutSeconds: 3
-          failureThreshold: 3
-        
-        # Spring Boot 시작 시간 고려
-        startupProbe:
-          httpGet:
-            path: /api/health
-            port: 8080
-          periodSeconds: 5
-          failureThreshold: 30  # 최대 150초 대기
-```
-
-#### (2) Service (backend-service.yml)
-```yaml
-apiVersion: v1
-kind: Service
-metadata:
-  name: backend-svc
-  namespace: app
-  labels:
-    app: backend
-spec:
-  type: ClusterIP  # 클러스터 내부 통신 전용
-  
-  selector:
-    app: backend  
-  
-  ports:
-  - name: http
-    port: 80         # Service 포트 (Ingress에서 참조)
-    targetPort: 8080 # Pod의 실제 포트
-    protocol: TCP
-```
 
 ---
 <br/>
