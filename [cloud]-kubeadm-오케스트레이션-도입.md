@@ -459,7 +459,7 @@ limits 합산 (노드당)
 
 - requests 합산 ~1,200m은 2vCPU(2,000m) 내에서 안정적으로 수용 가능하며, HPA Scale-out 시 노드 내 여유 800m으로 Pod 추가 배치가 가능하다.
 - limits 합산 3,400m은 노드 용량을 초과하나, 모든 Pod가 동시에 limits까지 사용하는 상황은 현실적으로 드물다.
-- 핵심 워크로드의 안정성을 위해 requests 기반으로 Guaranteed/Burstable QoS를 의도적으로 설계하고, HPA와 순차 배포로 피크를 분산한다.
+- 핵심 워크로드의 안정성을 위해 requests 기반으로 Burstable QoS를 의도적으로 설계하고, HPA와 순차 배포로 피크를 분산한다.
 - 피크 구간에서 일시적 CPU throttling이 발생할 수 있으며, 이는 HPA 스케일아웃과 순차 배포 정책으로 완화한다.
 <br/>
 
