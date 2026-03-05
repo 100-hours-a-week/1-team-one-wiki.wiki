@@ -939,7 +939,7 @@ aws s3 cp sealed-secrets-key-backup.yaml \
 단순 파드 복제가 아닌, 데이터의 상태와 역할을 유지하기 위해 다음과 같은 쿠버네티스 리소스와 아키텍처를 결합한다.
 
 1. 고가용성 아키텍처를 위한 Redis Sentinel
-    - 도입 근거: 본 서비스에서 Redis는 주로 단순 캐싱 및 세션 관리에 사용되므로, 데이터 샤딩이 필요한 무거운 Cluster 구조보다는 **Sentinel 구조(Master 1대, Replica 2대 + Sentinel 3대)** 가 리소스 대비 효율적이고 합리적이다.
+    - 도입 근거: 본 서비스에서 Redis는 주로 단순 캐싱 및 세션 관리에 사용되므로, 데이터 샤딩이 필요한 무거운 Cluster 구조보다는 Sentinel 구조(Master 1대, Replica 2대 + Sentinel 3대)가 리소스 대비 효율적이고 합리적이다.
     - 배치 전략: 쿠버네티스 스케줄러가 Master와 Replica를 동일한 워커 노드에 배치하지 못하도록, podAntiAffinity의 topologyKey를 활용해 파드 간 물리적 AZ 격리를 강제한다.
 2. StatefulSet
     - 도입 근거: 일반적인 Deployment(웹 서버)는 파드 이름과 IP가 무작위로 변경되어도 무방하지만, Redis 파드는 재시작 후에도 자신이 마스터였는지 슬레이브였는지 기억하고 동일한 데이터를 찾아가야 한다.
