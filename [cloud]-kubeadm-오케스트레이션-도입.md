@@ -572,7 +572,461 @@ Helm을 도입함으로써:
 
 # 3. 운영 및 스케일링 전략
 ## 3.1 워크로드 관리 객체 정의
-## 3.2 오토스케일링 (HPA) 전략
+### 3.1.1 워크로드 객체 계층 구조
+쿠버네티스에서 애플리케이션을 운영하는 객체는 단일 레이어가 아니라 계층적으로 구성된다.
+```bash
+Deployment
+  └── ReplicaSet
+        ├── Pod (FE)
+        ├── Pod (FE)
+        └── ...
+
+HPA
+  └── Deployment.spec.replicas를 동적 조정
+
+CA
+  └── 노드 부족 시 AWS ASG를 통해 EC2 증설
+
+
+ReplicaSet   → Pod 수를 선언한 값으로 유지 (가용성)
+Deployment   → ReplicaSet 교체를 조율 (무중단 배포)
+HPA          → Deployment.spec.replicas를 동적 조정 (탄력성)
+CA           → 노드 수를 동적 조정 (인프라 탄력성)
+```
+
+### 3.1.2 ReplicaSet과 Deployment
+- ReplicaSet은 지정한 수의 Pod가 항상 실행되도록 보장하는 객체다. Pod가 장애로 종료되면 즉시 새 Pod를 생성해 선언한 수를 유지한다. 단, 버전 업데이트나 배포 전략은 담당하지 않는다.<br/>
+- Deployment는 ReplicaSet을 관리하는 상위 객체다. 버전 업데이트 시 구 ReplicaSet과 신 ReplicaSet을 자동으로 교체하며, 롤링 업데이트와 롤백을 조율한다. 실무에서 ReplicaSet을 직접 작성하는 경우는 거의 없으며 Deployment 선언 시 자동으로 생성된다.
+```bash
+Pod 장애 발생    → ReplicaSet이 즉시 새 Pod 생성
+버전 업데이트     → Deployment가 구 RS → 신 RS 교체 조율
+롤백 필요        → 구 RS(replicas: 0으로 보존)를 다시 활성화
+```
+
+### 서비스별 Deployment 정의
+**Frontend (Next.js)**
+```yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frontend
+spec:
+  selector:
+    matchLabels:
+      app: frontend
+
+  # maxUnavailable: 0 → 업데이트 중 항상 현재 replicas 수 유지
+  # maxSurge: 1       → 새 Pod를 먼저 추가 후 구 Pod 제거
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+
+  template:
+    metadata:
+      labels:
+        app: frontend
+    spec:
+      # AZ 단위 분산 배치 (preferred)
+      # required와 달리 조건 불충족 시에도 스케줄링 허용
+      # HPA Scale-out 시 replicas가 AZ 수를 초과해도 Pending 없음
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+          - weight: 100
+            podAffinityTerm:
+              labelSelector:
+                matchExpressions:
+                - key: app
+                  operator: In
+                  values: [frontend]
+              topologyKey: topology.kubernetes.io/zone
+
+      containers:
+      - name: frontend
+        image: ghcr.io/org/devgrow-fe:1.0.0
+        ports:
+        - containerPort: 3000
+
+        # NEXT_PUBLIC_ 환경변수는 빌드 타임에 이미지에 포함
+        # 런타임 주입 불필요
+
+        # 실측 기준: 평상시 134MiB
+        # SSR 요청 처리 시 순간적으로 튀는 구조로 limits 2배 이상 설정
+        resources:
+          requests:
+            cpu: "100m"
+            memory: "256Mi"
+          limits:
+            cpu: "300m"
+            memory: "512Mi"
+
+        # Next.js SSR 기동이 빠르므로 startupProbe 불필요
+        # 루트 경로(/)로 체크: 별도 헬스체크 엔드포인트 없어도 동작
+        readinessProbe:
+          httpGet:
+            path: /
+            port: 3000
+          initialDelaySeconds: 10
+          periodSeconds: 5
+          failureThreshold: 3
+
+        # initialDelaySeconds를 readiness보다 길게 설정
+        # 기동 중 불필요한 재시작 방지
+        livenessProbe:
+          httpGet:
+            path: /
+            port: 3000
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          failureThreshold: 3
+```
+
+**Backend (Spring Boot)**
+```yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend
+spec:
+  selector:
+    matchLabels:
+      app: backend
+
+  # maxUnavailable: 0 → 업데이트 중 항상 현재 replicas 수 유지
+  # maxSurge: 1       → 새 Pod 먼저 추가 후 구 Pod 제거
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+
+  template:
+    metadata:
+      labels:
+        app: backend
+    spec:
+      # AZ 단위 분산 배치 (preferred)
+      # HPA Scale-out 시 replicas가 AZ 수 초과해도 Pending 없음
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+          - weight: 100
+            podAffinityTerm:
+              labelSelector:
+                matchExpressions:
+                - key: app
+                  operator: In
+                  values: [backend]
+              topologyKey: topology.kubernetes.io/zone
+
+      containers:
+      - name: backend
+        image: ghcr.io/org/devgrow-be:1.0.0
+        ports:
+        - containerPort: 8080
+
+        # ConfigMap (비민감 설정) + Secret (민감 정보) 전체 주입
+        # 개별 key 나열 대신 envFrom으로 파일 단위 관리
+        envFrom:
+        - configMapRef:
+            name: backend-config
+        - secretRef:
+            name: backend-secret
+
+        # 실측 기준: 520MiB
+        # JVM 특성상 기동 후 메모리가 점진적으로 증가
+        # 트래픽 스파이크, GC 오버헤드 등 고려
+        # API 처리 시 순간 튀는 구조이므로 limits 2배 이상 설정
+        resources:
+          requests:
+            cpu: "200m"
+            memory: "512Mi"
+          limits:
+            cpu: "800m"
+            memory: "1Gi"
+
+        # Spring Boot Actuator 엔드포인트 활용
+        # /readiness: DB 연결, 외부 의존성 포함한 준비 상태 확인
+        # 실패 시 Service 엔드포인트에서 제외 (트래픽 차단)
+        readinessProbe:
+          httpGet:
+            path: /api/actuator/health/readiness
+            port: 8080
+          initialDelaySeconds: 10
+          periodSeconds: 5
+          failureThreshold: 3
+
+        # /liveness: 애플리케이션 자체 생존 여부만 확인
+        # DB 연결 실패는 liveness 실패로 처리하지 않음
+        # DB 장애 시 Pod 재시작해도 해결되지 않으므로 readiness로 트래픽 차단
+        livenessProbe:
+          httpGet:
+            path: /api/actuator/health/liveness
+            port: 8080
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          failureThreshold: 3
+
+        # Spring Boot 기동 시간이 길어 startupProbe 별도 설정
+        # startupProbe 통과 전까지 liveness/readiness 체크 유예
+        # periodSeconds(5) × failureThreshold(30) = 최대 150초 대기
+        # 150초 내 /api/actuator/health 응답하면 정상 기동으로 판단
+        startupProbe:
+          httpGet:
+            path: /api/actuator/health
+            port: 8080
+          periodSeconds: 5
+          failureThreshold: 30
+```
+
+**AI Server (FastAPI)**
+```yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ai-server
+spec:
+  selector:
+    matchLabels:
+      app: ai-server
+
+  # maxUnavailable: 0 → 업데이트 중 항상 현재 replicas 수 유지
+  # maxSurge: 1       → 새 Pod 먼저 추가 후 구 Pod 제거
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+
+  template:
+    metadata:
+      labels:
+        app: ai-server
+    spec:
+      # AZ 단위 분산 배치 (preferred)
+      # HPA Scale-out 시 replicas가 AZ 수 초과해도 Pending 없음
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+          - weight: 100
+            podAffinityTerm:
+              labelSelector:
+                matchExpressions:
+                - key: app
+                  operator: In
+                  values: [ai-server]
+              topologyKey: topology.kubernetes.io/zone
+
+      containers:
+      - name: ai-server
+        image: ghcr.io/org/devgrow-ai:1.0.0
+        ports:
+        - containerPort: 8000
+
+        # ConfigMap (비민감 설정) + Secret (민감 정보) 전체 주입
+        envFrom:
+        - configMapRef:
+            name: ai-server-config
+        - secretRef:
+            name: ai-server-secret
+
+        # 실측 기준: 75MiB
+        # AI 서버 특성 상 요청 시 벡터 연산으로 메모리 급증 가능
+        # Qdrant 연동 추가 시 메모리 사용량 증가 예상
+        # 초기값은 보수적으로 설정 후 실사용 패턴 파악 후 조정 예정
+        resources:
+          requests:
+            cpu: "200m"
+            memory: "256Mi"
+          limits:
+            cpu: "800m"
+            memory: "1Gi"
+
+        # FastAPI(uvicorn) 기동은 빠른 편
+        # startupProbe 없이 initialDelaySeconds로 충분
+        # 단, 모델/벡터DB 초기 연결 고려해 다른 서비스보다 길게 설정
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 8000
+          initialDelaySeconds: 15
+          periodSeconds: 5
+          failureThreshold: 3
+
+        # liveness initialDelaySeconds를 readiness보다 여유있게 설정
+        # 초기 모델 로딩 중 불필요한 재시작 방지
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 8000
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          failureThreshold: 3
+```
+
+### 3.1.4 Service 정의
+클러스터 내부 통신은 ClusterIP 타입으로 고정한다. 외부 트래픽 진입은 Envoy Gateway가 전담하므로 Service는 내부 라우팅 역할만 담당한다.
+```yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: frontend-svc
+spec:
+  type: ClusterIP
+  selector:
+    app: frontend
+  ports:
+  - port: 80
+    targetPort: 3000
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend-svc
+spec:
+  type: ClusterIP
+  selector:
+    app: backend
+  ports:
+  - port: 80
+    targetPort: 8080
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ai-server-svc
+spec:
+  type: ClusterIP
+  selector:
+    app: ai-server
+  ports:
+  - port: 80
+    targetPort: 8000
+```
+
+---
+<br/>
+
+## 3.2 오토스케일링 전략(HPA + CA)
+### 3.2.1 스케일링 레이어 전체 구조
+```bash
+1. HPA가 임계값 초과 감지
+   → Deployment replicas 증가 요청
+
+2. 노드 자원이 충분하면
+   → 새 Pod 즉시 스케줄링 (수십 초)
+
+3. 노드 자원이 부족하면
+   → Pod Pending 상태
+   → CA가 감지, ASG에 노드 추가 요청
+   → 새 노드 합류 후 Pending Pod 배치 (3~5분)
+```
+
+### 3.2.2 HPA 적용
+> 전제 조건: Metrics Server <br/>
+HPA는 Metrics Server가 수집한 CPU/Memory 사용량을 기반으로 동작한다. Metrics Server가 없으면 HPA가 메트릭을 읽지 못해 동작하지 않는다.
+
+```bash
+kubectl apply -f https://github.com/kubernetes-sigs/metrics-server/releases/latest/download/components.yaml
+
+# 정상 동작 확인
+kubectl top nodes
+kubectl top pods -n app
+```
+```bash
+HPA는 15초마다 메트릭을 수집해 다음 공식으로 필요한 replicas를 계산한다.
+필요 replicas = ceil(현재 replicas × (현재 메트릭값 / 목표 메트릭값))
+
+예시
+  현재 replicas: 2, 목표 CPU: 60%, 현재 CPU: 90%
+  필요 replicas = ceil(2 × (90/60)) = ceil(3.0) = 3
+  → Deployment replicas 2 → 3으로 조정
+```
+
+### ⚠️ ArgoCD와 HPA 충돌 문제
+HPA를 적용할 때 ArgoCD와 함께 사용한다면 충돌을 반드시 처리해야 한다. <br/>
+**문제 상황** <br/>
+1. HPA가 트래픽 증가 감지 → Deployment.spec.replicas를 2 → 4로 변경
+2. ArgoCD가 다음 Sync 주기에 감지 "Git에는 replicas: 2인데 클러스터는 4다 → OutOfSync"
+→ Deployment.spec.replicas를 다시 2로 덮어씀
+3. HPA가 다시 4로 올림 → ArgoCD가 다시 2로 내림 → 무한 반복, 스케일아웃 불가 <br/>
+
+**해결 방법** <br/>
+replicas 필드 제거만으로는 부족한 이유가 있다.
+- replicas 필드를 제거해도 ArgoCD는 최초 Sync 시 replicas를 기본값(1)으로 설정하고 이후 HPA가 변경한 값을 ArgoCD가 여전히 감지
+- ignoreDifferences까지 설정해야 ArgoCD가 /spec/replicas 변경을 아예 무시 → HPA가 독립적으로 replicas를 관리 가능    
+
+    
+첫째, Deployment 매니페스트에서 replicas 필드를 제거한다.
+```yaml
+# 잘못된 방법
+spec:
+  replicas: 2        # ArgoCD가 이 값을 기준으로 덮어씀
+  selector:
+    matchLabels:
+      app: backend
+
+# 올바른 방법
+spec:
+  # replicas 필드 제거 → HPA가 전적으로 관리
+  selector:
+    matchLabels:
+      app: backend
+```
+둘째, ArgoCD Application 리소스에 ignoreDifferences를 추가한다.
+```yaml
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: devgrow-app
+spec:
+  # ... 기존 설정 ...
+
+  ignoreDifferences:
+  - group: apps
+    kind: Deployment
+    jsonPointers:
+    - /spec/replicas  # 이 필드의 차이는 OutOfSync로 판단하지 않음
+```
+```bash
+적용 후 동작
+
+HPA가 replicas 변경
+  → ArgoCD: /spec/replicas 무시 (ignoreDifferences)
+  → Sync 상태: Synced 유지
+  → 충돌 없음
+
+Git에서 이미지 태그 변경 후 Push
+  → ArgoCD: image 변경은 정상 감지
+  → Sync 실행: 이미지만 업데이트
+  → replicas는 HPA가 관리하는 값 유지
+```
+
+### 3.2.3 서비스별 HPA 정의
+
+### Scale-out/in 공통 원칙
+
+서비스별 HPA 정의 전에 공통으로 적용되는 동작 원칙을 먼저 정리한다.
+```bash
+Scale-out (확장): 빠르게
+  트래픽 스파이크에 즉시 대응
+  stabilizationWindowSeconds: 0
+
+Scale-in (축소): 천천히
+  일시적 트래픽 감소에 즉각 반응하지 않음
+  flapping(확장/축소 반복) 방지
+  stabilizationWindowSeconds: 300 이상
+```
+
+### 
+
+---
+<br/>
+
 ## 3.3 장애 대응 및 배포 전략
 
 ---
