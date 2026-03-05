@@ -375,14 +375,14 @@ Worker Node는 사용자 요청을 직접 처리하는 애플리케이션 계층
 - Frontend
 - Backend
 - AI Server
-- Nginx Ingress Controller
+- Envoy Gateway
 
 특징:
 - Stateless 워크로드 위주 구성
 - HPA 적용을 통한 자동 확장
 - 빠른 재배포와 롤백이 중요
 
-→ 이 노드는 외부 트래픽 유입의 중심이 되는 워커로서, Ingress → Service → Pod 흐름의 핵심 경로를 담당
+→ 이 노드는 외부 트래픽 유입의 중심이 되는 워커로서, Envoy Gateway → Service → Pod 흐름의 핵심 경로를 담당
 
 
 #### 3) Worker Node - 공통 구성 요소
@@ -1576,7 +1576,7 @@ spec:
 
 본 클러스터는 kubeadm 기반으로 구축되며, Control Plane 1대 + Worker 2대(멀티 AZ)로 시작한다.
 
-모든 노드는 Private Subnet에 위치하며, 외부 트래픽은 ALB → NodePort(30080) → Nginx Ingress Controller 흐름으로 유입된다.
+모든 노드는 Private Subnet에 위치하며, 외부 트래픽은 ALB → NodePort(30080) → Envoy Gateway 흐름으로 유입된다.
 
 ### 1) 노드 공통 사전 작업(전 노드)
 
@@ -1698,21 +1698,45 @@ EOF
 
 ### 4.1.5 Envoy Gateway 설치
 
-Nginx Ingress Controller는 **클러스터 내부 트래픽 제어 책임을 일관되게 유지**하기 위해 도입한다.
-
-본 구성에서는 외부 트래픽 진입을 위해 **Ingress Controller Service를 NodePort로 노출**한다.
-
-(Helm 설치 예시)
+Envoy Gateway는 Gateway API 표준 기반으로 클러스터 내부에서 트래픽 제어를 완결하기 위해 도입한다.   
+본 구성에서는 외부 트래픽 진입을 위해 Gateway Service를 NodePort로 노출한다.   
 
 ```bash
-helm repo add ingress-nginx https://kubernetes.github.io/ingress-nginx
-helm repo update
+# 1. Gateway API CRD 설치 (Envoy Gateway 설치 전 필수)
+kubectl apply -f https://github.com/envoyproxy/gateway/releases/download/v1.2.0/install.yaml
 
-helm install ingress-nginx ingress-nginx/ingress-nginx \
-  -n ingress-nginx --create-namespace \
-  --set controller.service.type=NodePort \
-  --set controller.service.nodePorts.http=30080 \
-  --set controller.service.nodePorts.https=30443
+# 2. Envoy Gateway Helm 설치
+helm install eg oci://docker.io/envoyproxy/gateway-helm \
+  --version v1.2.0 \
+  -n envoy-gateway-system --create-namespace
+
+# 3. GatewayClass 생성 (Envoy Gateway를 구현체로 등록)
+cat <<EOF | kubectl apply -f -
+apiVersion: gateway.networking.k8s.io/v1
+kind: GatewayClass
+metadata:
+  name: eg
+spec:
+  controllerName: gateway.envoyproxy.io/gatewayclass-controller
+EOF
+
+# 4. Gateway 생성 (NodePort로 외부 트래픽 수신)
+cat <<EOF | kubectl apply -f -
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: eg
+  namespace: envoy-gateway-system
+spec:
+  gatewayClassName: eg
+  listeners:
+  - name: http
+    protocol: HTTP
+    port: 80
+  - name: https
+    protocol: HTTPS
+    port: 443
+EOF
 ```
 
 ---
@@ -1733,7 +1757,7 @@ kubectl apply -n argocd -f https://raw.githubusercontent.com/argoproj/argo-cd/st
 
 구분 | Namespace | 주요 리소스 | 비고
 -- | -- | -- | --
-Ingress | ingress-nginx | ingress-nginx controller | NodePort 30080/30443
+Gateway | envoy-gateway-system | envoy-gateway controller, GatewayClass | NodePort 30080/30443
 GitOps | argocd | argocd-server, repo-server, application-controller | Git 기반 상태 수렴
 App | app | FE/BE/AI Deployment, Service, HPA, Ingress | 서비스 본체
 
