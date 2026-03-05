@@ -477,7 +477,9 @@ limits 합산 (노드당)
 
 **t3.medium × 1대 (2vCPU / 4GB, AZ-A)**
 
-- 마스터 노드는 kube-apiserver, etcd, kube-scheduler, kube-controller-manager만 동작하며 애플리케이션 워크로드는 배치되지 않는다. - etcd는 클러스터 상태를 메모리에 올려두고 운영하므로 메모리 부족 시 etcd OOM으로 클러스터 전체 장애로 이어질 수 있다.
+- 마스터 노드는 kube-apiserver, etcd, kube-scheduler, kube-controller-manager만 동작하며 애플리케이션 워크로드는 배치되지 않는다.    
+
+- etcd는 클러스터 상태를 메모리에 올려두고 운영하므로 메모리 부족 시 etcd OOM으로 클러스터 전체 장애로 이어질 수 있다.
 
 
 > t3.small(2GB)은 etcd와 시스템 구성요소만으로도 메모리가 빠듯하여 권장하지 않는다.    
