@@ -565,6 +565,91 @@ Helm을 도입함으로써:
 → Helm은 복잡도를 줄이기 위한 도구, ArgoCD는 상태를 지키기 위한 도구로 역할이 명확히 분리 가능
 
 ---
+
+### 2.5.4 Secret 관리 전략: Sealed Secrets 선택
+**1) Secret 관리의 두 가지 접근 방향** <br/>
+Kubernetes Secret을 안전하게 관리하는 방식은 크게 두 가지로 나뉜다.
+
+구분 | Git 기반 암호화 (Sealed Secrets) | 외부 저장소 기반 (ESO + SSM)
+-- | -- | --
+핵심 철학 | Git을 클러스터 상태의 단일 진실 원천으로 유지 | AWS를 Secret의 진실 원천으로 분리
+Git에 저장되는 것 | 암호화된 SealedSecret 리소스 | "어디서 가져올지"에 대한 참조만
+실제 Secret 위치 | 클러스터 내부 (복호화 후) | AWS SSM Parameter Store
+Secret 갱신 방법 | kubeseal 재암호화 → Git 커밋 | AWS에서 값 변경 → 자동 동기화
+Secret rotation | 수동 (kubeseal 재실행 필요) | 자동화 가능
+ArgoCD 연동 | SealedSecret을 일반 리소스처럼 sync | ExternalSecret 리소스를 sync
+AWS 의존성 | 없음 | IAM 필수
+적합한 환경 | GitOps 중심, 클라우드 중립 | 클라우드 네이티브, Secret rotation 자동화 필요
+
+**2) Sealed Secrets를 선택한 이유** <br/>
+- GitOps 철학의 일관성
+  - ArgoCD를 도입한 핵심 이유는 Git을 클러스터 상태의 단일 진실 원천(Source of Truth)으로 만드는 것이다. Sealed Secrets는 SealedSecret 리소스를 일반 Kubernetes 리소스와 동일하게 Git에 커밋하고, ArgoCD가 다른 리소스와 동일한 방식으로 sync한다.
+  - Secret만 별도의 외부 저장소와 동기화 흐름을 가지는 ESO 방식과 달리, Sealed Secrets는 Secret 관리에도 동일한 GitOps 원칙이 적용된다.
+```yaml
+# ArgoCD가 일반 리소스와 동일하게 sync
+apiVersion: bitnami.com/v1alpha1
+kind: SealedSecret             # Git에 암호화된 상태로 커밋
+metadata:
+  name: backend-secret
+spec:
+  encryptedData:
+    DB_PASSWORD: AgBy3i4OJ...  # kubeseal이 클러스터 공개키로 암호화한 값
+    JWT_SECRET: AgCtrNKhLq...  # 클러스터 내 컨트롤러만 복호화 가능
+```
+
+- kubeadm 선택 철학
+  - 본 프로젝트는 클라우드 중립성과 클러스터 내부 완결을 핵심 가치로 kubeadm을 선택했다. CNI로 AWS VPC CNI 대신 Calico를 선택한 이유도 동일하다.
+  - ESO + SSM 방식은 AWS IAM 권한 구성이 필수적으로 개입한다. kubeadm 환경에서는 IAM User 또는 Instance Profile 기반으로 구성해야 한다. Secret 관리 계층까지 AWS 의존성이 침투하는 구조가 되어, kubeadm과 Calico 선택에서 일관되게 유지해온 설계 방향과 어긋난다.
+
+- 단일 클러스터 환경에서의 운영 적합성: ESO + SSM이 Sealed Secrets 대비 확실히 유리한 시나리오는 다음과 같다.
+  - Secret rotation 자동화가 필요한 경우
+  - DB dynamic credential 발급이 필요한 경우
+  - 다수의 클러스터가 동일한 Secret을 공유해야 하는 경우
+- 본 프로젝트는 단일 클러스터이며, 현재 단계에서 Secret rotation이나 dynamic credential이 요구되지 않는다. ESO만의 강점이 발현되는 시나리오가 아닌 현 단계에서, 추가 IAM/Instance Profile 구성 및 AWS 의존성을 높일 필요가 없다. <br/>
+
+**3) Sealed Secrets 운영 방식** <br/>
+설치
+```bash
+helm repo add sealed-secrets https://bitnami-labs.github.io/sealed-secrets
+helm install sealed-secrets sealed-secrets/sealed-secrets \
+  -n kube-system --set fullnameOverride=sealed-secrets-controller
+```
+암호화 흐름
+```bash
+# 1. 일반 Secret YAML 작성 (Git에 올리지 않음)
+kubectl create secret generic backend-secret \
+  --from-literal=DB_PASSWORD=prod-password \
+  --from-literal=JWT_SECRET=jwt-key \
+  --namespace=app \
+  --dry-run=client -o yaml > backend-secret.yaml
+
+# 2. kubeseal로 암호화 → SealedSecret 생성
+kubeseal --format yaml < backend-secret.yaml > backend-sealed-secret.yaml
+
+# 3. 평문 Secret은 Git에 올리지 않도록 .gitignore에 추가
+# *-secret.yaml
+# !*-sealed-secret.yaml
+
+# 4. SealedSecret만 Git에 커밋
+git add backend-sealed-secret.yaml
+git commit -m "feat: add backend sealed secret"
+
+# 5. ArgoCD가 sync → 컨트롤러가 복호화 → Secret 자동 생성
+```
+**복호화 키 백업 (필수)** <br/>
+- Sealed Secrets 컨트롤러의 개인키를 잃으면 모든 SealedSecret을 재발급해야 한다. 따라서 컨트롤러의 키는 etcd 스냅샷과 동일한 정책으로 S3에 정기 백업한다.
+```bash
+# 복호화 키 추출
+kubectl get secret -n kube-system \
+  -l sealedsecrets.bitnami.com/sealed-secrets-key \
+  -o yaml > sealed-secrets-key-backup.yaml
+
+# S3에 백업 (etcd 스냅샷과 동일한 버킷 내 별도 경로)
+aws s3 cp sealed-secrets-key-backup.yaml \
+  s3://devgrow-backup/sealed-secrets/$(date +%Y%m%d)-key-backup.yaml
+```
+
+---
 <br/>
 
 # 3. 운영 및 스케일링 전략
