@@ -469,38 +469,163 @@ IP 기반의 방화벽 규칙 대신, 논리적 그룹 ID를 참조하는 체이
 
 ---
 
-### 2.5.2 Nginx Ingress Controller를 선택한 이유
-> AWS Load Balancer Controller를 사용하지 않은 이유 <br/>
+### 2.5.2 Ingress Controller에서 Gateway API로: Envoy Gateway 선택
+#### 1단계: 초기 설계 방향 - Nginx Ingress Controller
+초기 설계에서 Nginx Ingress Controller(ingress-nginx)는 다음과 같은 이유로 검토되었다.
+- 쿠버네티스 생태계에서 가장 널리 사용된 Ingress 구현체
+- 풍부한 레퍼런스와 커뮤니티
+- kubeadm 환경에서 클라우드 의존성 없이 동작
+- 클러스터 내부에서 트래픽 제어가 완결되는 구조
 
-본 프로젝트는 Kubernetes Ingress 구현체로 Nginx Ingress Controller를 채택하였다.
-이는 AWS Load Balancer Controller가 제공하는 관리형 추상화보다, 트래픽 제어의 책임을 클러스터 내부에 명확히 귀속시키는 구조가 우리 서비스의 아키텍처 방향과 더 잘 부합한다고 판단했기 때문이다.
- 
-#### 1) 트래픽 제어 책임을 클러스터 내부에 두기 위한 선택
-AWS Load Balancer Controller는 Kubernetes Ingress를 기반으로 AWS ALB 리소스(Listener, Rule, Target Group)를 동적으로 생성·변경한다. <br/>
-이 구조에서는 다음과 같은 특성이 발생한다.
-- Ingress 변경이 곧바로 AWS 외부 리소스(ALB)의 설정 변경으로 전파됨
-- 트래픽 제어의 핵심 동작이 Kubernetes 리소스, AWS 인프라 설정 두 영역에 분산됨
-- 문제 발생 시 원인 분석 범위가 클러스터 내부 + AWS 인프라로 확장됨
+#### 2단계: 상황 변화 - ingress-nginx EOL과 Ingress API의 한계
+**ingress-nginx 지원 종료**       
+Kubernetes SIG-Network는 2025년 11월 ingress-nginx 프로젝트의 은퇴(retirement)를 공식 발표하였다.   
+2026년 3월 이후 보안 패치 및 신규 릴리즈가 전면 중단.  
 
-반면, Nginx Ingress Controller는 다음과 같은 구조를 가진다.
-- Ingress / ConfigMap / Secret 등 Kubernetes 리소스만으로 트래픽 제어 완결
-- 실제 트래픽 처리 로직이 클러스터 내부의 Nginx Pod에 명확히 귀속
-- 트래픽 흐름과 동작이 Ingress → Nginx 설정 → Pod로 단순하게 추적 가능
-→ 이러한 구조는 트래픽 제어의 책임을 클러스터 내부로 한정함으로써, 운영 복잡도를 낮추고 장애 분석 경로를 명확하게 만든다.
+**Ingress API의 구조적 한계**    
+ingress-nginx EOL을 계기로, 단순 구현체 교체 대신 Ingress API 자체의 한계를 검토했다.
 
-#### 2) kubeadm 기반 클러스터 운영 철학과의 정합성
-현재 구성에서 EKS가 아닌 kubeadm 기반 자체 클러스터를 사용한다.
+- 기능적 한계
+  - HTTP/HTTPS 라우팅만 네이티브 지원
+  - TCP, UDP, gRPC는 컨트롤러별 우회 방식으로 처리
+  - 트래픽 분산, 헤더 기반 라우팅 등 고급 기능은 컨트롤러별 annotation에 의존 → annotation은 표준이 아니라 구현체마다 달라 교체 시 설정 전면 재작성 필요
+- 역할 분리 부재
+  - 인프라 설정과 애플리케이션 라우팅이 하나의 리소스에 혼재
+  - 클러스터 관리자와 앱 개발자의 책임 경계 불명확
+- 발전 중단
+  - feature-frozen: 신규 기능 추가 없음
+  - 커뮤니티 혁신이 Gateway API에 집중
+  
+> 단순히 ingress-nginx를 다른 Ingress 구현체로 교체하는 것은 동일한 구조적 한계를 유지하는 임시방편이다.   
+> 본 프로젝트는 초기 설계 단계이므로 전환 비용 없이 처음부터 표준 방향을 선택할 수 있다.
 
-kubeadm 기반 현재 환경에서 AWS Load Balancer Controller를 사용할 경우
-- 트래픽 제어 핵심 경로에 AWS IAM 권한 및 외부 컨트롤러가 필수적으로 개입
-- 클러스터 운영 모델이 AWS 인프라 동작 방식에 강하게 결합됨
-- 클러스터 내부 중심 운영이라는 kubeadm 선택 이유와 일부 상충
+#### 3단계: Gateway API 도입 검토
+Gateway API는 Ingress API의 한계를 해결하기 위해 SIG-Network에서 설계한 차세대 쿠버네티스 네트워킹 표준이다.   
+2023년 GA를 달성했으며 현재 쿠버네티스 네트워킹 기능 확장이 집중되는 영역이다.    
 
-반면, Nginx Ingress Controller는 아래와 같은 측면에서 kubeadm 선택 방향과 일관된다.
-- Ingress, ConfigMap 등 클러스터 내부 리소스로 트래픽 제어가 완결
-- 클러스터 운영 및 트래픽 정책이 하나의 제어 평면(Kubernetes) 안에서 관리됨
-- 클라우드 제공자에 대한 의존 없이 동일한 운영 모델 유지 가능
-→ 이는 kubeadm을 선택한 목적(플랫폼 제어권 확보, 클러스터 내부 중심 운영)과 일관된 구조
+**Ingress API와의 핵심 차이**
+```bash
+Ingress API
+  하나의 리소스에 모든 것이 혼재
+  host, path, TLS, backend + 고급 기능은 annotation
+
+Gateway API
+  역할에 따라 3계층으로 분리
+  GatewayClass  인프라 관리자: 어떤 구현체를 쓸지
+  Gateway       클러스터 관리자: 포트, 프로토콜, TLS
+  HTTPRoute     앱 개발자: 경로별 라우팅
+```
+**핵심 개선점**   
+- annotation 제거: 고급 기능이 표준 리소스로 표현됨. 구현체 교체 시 HTTPRoute 등 리소스 재사용 가능
+- 프로토콜 확장: HTTP/HTTPS + TCP + UDP + gRPC 네이티브 지원
+- 역할 분리: 각 계층의 담당자가 명확히 분리되어 앱 개발자가 인프라 설정에 관여하지 않아도 됨
+
+#### 4단계: 후보군 선정
+Gateway API 구현체 중 다음 기준으로 후보를 선정했다.
+```bash
+선정 기준
+  1. Gateway API Conformant 등급 (쿠버네티스 공식 문서 기준: 표준 완전 준수)
+  2. kubeadm 환경에서 클라우드 의존성 없이 동작
+  3. 오픈소스, 상용 라이센스 비용 없음
+
+후보 1. NGINX Gateway Fabric (NGF)  - F5/NGINX Inc.
+후보 2. Envoy Gateway               - CNCF
+후보 3. Traefik Proxy               - Traefik Labs
+```
+
+#### 5단계: 후보군 비교
+**NGINX Gateway Fabric (NGF)**   
+F5/NGINX Inc.가 만든 Gateway API 전용 구현체다. ingress-nginx에서 Gateway API로의 공식 마이그레이션 경로를 제공한다는 점이 핵심 포지셔닝이다.    
+
+**장점**       
+- NGINX 엔진 기반으로 기존 NGINX 운영 경험 활용 가능
+- ingress-nginx → NGF 공식 마이그레이션 가이드 제공
+- 단순하고 가벼운 구성, 낮은 메모리 사용량
+
+**단점**    
+- CNCF 프로젝트가 아닌 F5 단일 벤더 주도 → 장기적으로 F5의 사업 방향에 의존
+- Gateway API 표준 범위를 넘어서는 기능 사용 시 F5 고유 CRD 의존 가능성 → 표준 이식성이라는 Gateway API 도입 취지가 희석
+- Rate Limiting 기본 미내장 (외부 서버 연동 필요)
+
+<br/>
+
+**Envoy Gateway**    
+CNCF 공식 프로젝트로 Envoy Proxy를 데이터플레인으로 사용하는 Gateway API 구현체다.    
+
+**장점**      
+- 세 후보 중 유일한 CNCF 프로젝트, 다중 벤더 거버넌스
+- Gateway API Conformant 등급, 표준 완전 준수
+- Rate Limiting, Circuit Breaker, 타임아웃 제어를 표준 리소스(BackendTrafficPolicy)로 선언 가능
+- Prometheus 메트릭 네이티브 지원
+
+**단점**     
+- Envoy 기반 L7 proxy 동작 방식에 대한 기본 이해 필요 (라우팅, 필터 체인, 메트릭 구조 등)
+- 2023년 GA로 세 후보 중 상대적으로 짧은 역사
+- NGF 대비 메모리 사용량 높음
+
+<br/>
+
+**Traefik Proxy**    
+오랫동안 인기 있던 오픈소스 구현체로 Gateway API v1.4.0 Conformant 등급을 달성했다.    
+
+**장점**    
+- 설정이 단순
+- Ingress API + Gateway API 동시 지원으로 점진적 전환 가능
+- Let's Encrypt 자동 TLS 갱신 내장
+- 대시보드 기본 제공
+
+**단점**
+- 고급 트래픽 정책이 Traefik 고유 CRD에 의존 → Gateway API 도입 취지인 표준 이식성이 확장 과정에서 희석    
+- Gateway API 지원이 세 후보 중 후발  
+
+**6단계: 최종 선택 - Envoy Gateway**    
+
+> 아직까지는 Gateway API보다 기존 Ingress API 역시 활발히 사용되고 있다.   
+> 하지만, 대표 주자격인 Nginx Ingress가 종료되었고, 이전이 필요한 상황이 아닌 본 프로젝트처럼  
+> 새롭게 시작하는 프로젝트의 경우 향후 확장 및 서비스 측면에서 쿠버네티스 공식 권장인 Gateway API를 도입할 가치가 있다고 판단했다.
+
+**① 전체 설계 철학과의 일관성**    
+세 후보 중 유일하게 CNCF 프로젝트로 다중 벤더 거버넌스 구조를 가진다. NGF는 F5, Traefik은 Traefik Labs라는 단일 벤더에 의존하는 반면, Envoy Gateway는 Google, Microsoft, AWS 등이 함께 기여한다. kubeadm을 선택한 이유인 특정 벤더 종속 탈피와 직접 연결된다.
+```bash
+kubeadm 선택      → 벤더 중립, 인프라 제어권 확보
+Calico 선택       → 클라우드 이식성, 표준 준수
+ArgoCD 선택       → 선언형 표준 방식
+Envoy Gateway    → CNCF 벤더 중립, Gateway API 표준 완전 준수
+```
+**② 현재 모니터링 스택과의 네이티브 연동**    
+```bash
+Envoy Gateway
+  → Envoy 메트릭이 Prometheus 포맷으로 기본 노출
+  → 요청 수, 레이턴시, 에러율을 경로별/서비스별로 수집
+  → 추가 설정 없이 기존 Grafana 대시보드에 통합 가능
+
+NGF / Traefik
+  → 동일 수준의 가시성 확보를 위해 추가 설정 필요
+```
+
+**③ 초기 도입 비용 없이 확장 경로 확보**    
+처음부터 Envoy Gateway를 도입하면 이후 필요한 기능을 구현체 교체 없이 리소스 추가만으로 해결할 수 있다.  
+
+```bash
+현재     기본 라우팅, TLS
+
+단기     Rate Limiting
+           → 알림 발송 스파이크 및 DoS 대응
+           → BackendTrafficPolicy 리소스 추가만으로 적용
+
+         카나리 배포
+           → HTTPRoute weight 조정으로 구현
+           → ArgoCD Rollouts 연동 시 자동화 가능
+
+중기     Circuit Breaker
+           → AI 서버 과부하 시 Backend 보호
+           → 외부 LLM(RunPod) 장애 전파 차단
+
+장기     서비스 메시 확장
+           → Istio 도입 시 데이터플레인(Envoy) 동일
+           → 전환 비용 최소화
+```
+NGF나 Traefik에서 동일한 기능을 구현하려면 벤더 고유 CRD에 의존하거나 외부 서버를 추가해야 한다. Envoy Gateway는 이 확장이 표준 리소스 안에서 완결된다.    
 
 ---
 
