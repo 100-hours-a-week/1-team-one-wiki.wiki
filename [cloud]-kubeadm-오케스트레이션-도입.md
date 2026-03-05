@@ -471,7 +471,7 @@ IP 기반의 방화벽 규칙 대신, 논리적 그룹 ID를 참조하는 체이
 
 ### 2.5.2 Ingress Controller에서 Gateway API로: Envoy Gateway 선택
 #### 1단계: 초기 설계 방향 - Nginx Ingress Controller
-초기 설계에서 Nginx Ingress Controller(ingress-nginx)는 다음과 같은 이유로 검토되었다.
+초기 설계에서 Nginx Ingress Controller(ingress-nginx)는 다음과 같은 이유로 검토되었다.   
 - 쿠버네티스 생태계에서 가장 널리 사용된 Ingress 구현체
 - 풍부한 레퍼런스와 커뮤니티
 - kubeadm 환경에서 클라우드 의존성 없이 동작
@@ -480,7 +480,7 @@ IP 기반의 방화벽 규칙 대신, 논리적 그룹 ID를 참조하는 체이
 #### 2단계: 상황 변화 - ingress-nginx EOL과 Ingress API의 한계
 **ingress-nginx 지원 종료**       
 Kubernetes SIG-Network는 2025년 11월 ingress-nginx 프로젝트의 은퇴(retirement)를 공식 발표하였다.   
-2026년 3월 이후 보안 패치 및 신규 릴리즈가 전면 중단.  
+2026년 3월 이후 보안 패치 및 신규 릴리즈가 전면 중단된다.  
 
 **Ingress API의 구조적 한계**    
 ingress-nginx EOL을 계기로, 단순 구현체 교체 대신 Ingress API 자체의 한계를 검토했다.
@@ -490,11 +490,10 @@ ingress-nginx EOL을 계기로, 단순 구현체 교체 대신 Ingress API 자�
   - TCP, UDP, gRPC는 컨트롤러별 우회 방식으로 처리
   - 트래픽 분산, 헤더 기반 라우팅 등 고급 기능은 컨트롤러별 annotation에 의존 → annotation은 표준이 아니라 구현체마다 달라 교체 시 설정 전면 재작성 필요
 - 역할 분리 부재
-  - 인프라 설정과 애플리케이션 라우팅이 하나의 리소스에 혼재
+  - 인프라 설정(포트, TLS)과 애플리케이션 라우팅(경로, 백엔드)이 하나의 Ingress 리소스에 혼재
   - 클러스터 관리자와 앱 개발자의 책임 경계 불명확
-- 발전 중단
-  - feature-frozen: 신규 기능 추가 없음
-  - 커뮤니티 혁신이 Gateway API에 집중
+- 생태계 방향성
+  - Ingress API는 안정적인 표준으로 널리 쓰이고 있지만, 확장과 표준화 방향의 신규 투자 및 생태계 혁신은 Gateway API에 집중되는 추세
   
 > 단순히 ingress-nginx를 다른 Ingress 구현체로 교체하는 것은 동일한 구조적 한계를 유지하는 임시방편이다.   
 > 본 프로젝트는 초기 설계 단계이므로 전환 비용 없이 처음부터 표준 방향을 선택할 수 있다.
@@ -516,15 +515,15 @@ Gateway API
   HTTPRoute     앱 개발자: 경로별 라우팅
 ```
 **핵심 개선점**   
-- annotation 제거: 고급 기능이 표준 리소스로 표현됨. 구현체 교체 시 HTTPRoute 등 리소스 재사용 가능
-- 프로토콜 확장: HTTP/HTTPS + TCP + UDP + gRPC 네이티브 지원
+- annotation 제거: 고급 기능이 표준 리소스로 표현된다. 구현체 교체 시 HTTPRoute 등 리소스 재사용 가능
+- 프로토콜 확장: HTTP뿐 아니라 TCP/UDP/gRPC를 위한 표준 리소스(…Route)를 제공
 - 역할 분리: 각 계층의 담당자가 명확히 분리되어 앱 개발자가 인프라 설정에 관여하지 않아도 됨
 
 #### 4단계: 후보군 선정
 Gateway API 구현체 중 다음 기준으로 후보를 선정했다.
 ```bash
 선정 기준
-  1. Gateway API Conformant 등급 (쿠버네티스 공식 문서 기준: 표준 완전 준수)
+  1. Gateway API Conformant 등급 (표준 완전 준수)
   2. kubeadm 환경에서 클라우드 의존성 없이 동작
   3. 오픈소스, 상용 라이센스 비용 없음
 
@@ -535,11 +534,12 @@ Gateway API 구현체 중 다음 기준으로 후보를 선정했다.
 
 #### 5단계: 후보군 비교
 **NGINX Gateway Fabric (NGF)**   
-F5/NGINX Inc.가 만든 Gateway API 전용 구현체다. ingress-nginx에서 Gateway API로의 공식 마이그레이션 경로를 제공한다는 점이 핵심 포지셔닝이다.    
+F5/NGINX Inc.가 만든 Gateway API 전용 구현체다.   
+NGINX 엔진 기반으로 기존 ingress-nginx 운영 경험을 그대로 활용할 수 있다는 점이 핵심 포지셔닝이다.   
 
 **장점**       
-- NGINX 엔진 기반으로 기존 NGINX 운영 경험 활용 가능
-- ingress-nginx → NGF 공식 마이그레이션 가이드 제공
+- NGINX 데이터플레인 기반으로 NGINX 운영/트러블슈팅 경험을 활용하기 용이
+- Ingress-NGINX 사용자를 위한 전환 가이드가 제공되어 Gateway API로의 마이그레이션 부담을 줄일 수 있음
 - 단순하고 가벼운 구성, 낮은 메모리 사용량
 
 **단점**    
@@ -555,7 +555,7 @@ CNCF 공식 프로젝트로 Envoy Proxy를 데이터플레인으로 사용하는
 **장점**      
 - 세 후보 중 유일한 CNCF 프로젝트, 다중 벤더 거버넌스
 - Gateway API Conformant 등급, 표준 완전 준수
-- Rate Limiting, Circuit Breaker, 타임아웃 제어를 표준 리소스(BackendTrafficPolicy)로 선언 가능
+- Rate Limiting, Circuit Breaker, 타임아웃 제어를 확장 CRD(BackendTrafficPolicy 등)로 선언형으로 제공
 - Prometheus 메트릭 네이티브 지원
 
 **단점**     
@@ -566,7 +566,7 @@ CNCF 공식 프로젝트로 Envoy Proxy를 데이터플레인으로 사용하는
 <br/>
 
 **Traefik Proxy**    
-오랫동안 인기 있던 오픈소스 구현체로 Gateway API v1.4.0 Conformant 등급을 달성했다.    
+오랫동안 널리 사용되어 온 오픈소스 구현체로 Gateway API v1.4.0 Conformant 등급을 달성했다.    
 
 **장점**    
 - 설정이 단순
@@ -580,9 +580,9 @@ CNCF 공식 프로젝트로 Envoy Proxy를 데이터플레인으로 사용하는
 
 **6단계: 최종 선택 - Envoy Gateway**    
 
-> 아직까지는 Gateway API보다 기존 Ingress API 역시 활발히 사용되고 있다.   
-> 하지만, 대표 주자격인 Nginx Ingress가 종료되었고, 이전이 필요한 상황이 아닌 본 프로젝트처럼  
-> 새롭게 시작하는 프로젝트의 경우 향후 확장 및 서비스 측면에서 쿠버네티스 공식 권장인 Gateway API를 도입할 가치가 있다고 판단했다.
+> 현재도 Ingress API는 활발히 사용되고 있으며 deprecated 상태가 아니다.  
+> 그러나 대표 구현체인 ingress-nginx가 EOL을 맞이한 시점에서,   
+> 기존 클러스터를 전환하는 것이 아닌 본 프로젝트처럼 초기 설계 단계라면 처음부터 차세대 표준인 Gateway API를 선택하는 것이 장기적으로 합리적이라고 판단했다.
 
 **① 전체 설계 철학과의 일관성**    
 세 후보 중 유일하게 CNCF 프로젝트로 다중 벤더 거버넌스 구조를 가진다. NGF는 F5, Traefik은 Traefik Labs라는 단일 벤더에 의존하는 반면, Envoy Gateway는 Google, Microsoft, AWS 등이 함께 기여한다. kubeadm을 선택한 이유인 특정 벤더 종속 탈피와 직접 연결된다.
@@ -592,7 +592,8 @@ Calico 선택       → 클라우드 이식성, 표준 준수
 ArgoCD 선택       → 선언형 표준 방식
 Envoy Gateway    → CNCF 벤더 중립, Gateway API 표준 완전 준수
 ```
-**② 현재 모니터링 스택과의 네이티브 연동**    
+**② 현재 모니터링 스택과의 네이티브 연동**   
+현재 아키텍처는 Prometheus + Grafana 기반 모니터링을 구성하고 있다. Envoy는 프록시 레벨 메트릭(요청 수, 레이턴시, 에러율, 업스트림 상태 등)이 촘촘하고 표준적으로 노출되는 편이라, 기존 Prometheus/Grafana에 게이트웨이 계층 가시성을 추가하기 수월하다.  
 ```bash
 Envoy Gateway
   → Envoy 메트릭이 Prometheus 포맷으로 기본 노출
@@ -600,7 +601,7 @@ Envoy Gateway
   → 추가 설정 없이 기존 Grafana 대시보드에 통합 가능
 
 NGF / Traefik
-  → 동일 수준의 가시성 확보를 위해 추가 설정 필요
+  → Prometheus 연동 자체는 가능하나, 동일 수준의 게이트웨이 계층 가시성 확보를 위해 별도 설정이 필요하다
 ```
 
 **③ 초기 도입 비용 없이 확장 경로 확보**    
@@ -625,7 +626,7 @@ NGF / Traefik
            → Istio 도입 시 데이터플레인(Envoy) 동일
            → 전환 비용 최소화
 ```
-NGF나 Traefik에서 동일한 기능을 구현하려면 벤더 고유 CRD에 의존하거나 외부 서버를 추가해야 한다. Envoy Gateway는 이 확장이 표준 리소스 안에서 완결된다.    
+NGF에서 Rate Limiting 등 고급 기능을 구현하려면 외부 서버 연동이 필요하고, Traefik은 벤더 고유 CRD에 의존해야 한다. Envoy Gateway는 동일한 기능을 확장 CRD(BackendTrafficPolicy 등) 선언만으로 적용할 수 있어, 구현체를 교체하지 않고 점진적으로 기능을 추가할 수 있다.
 
 ---
 
