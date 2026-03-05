@@ -1021,13 +1021,343 @@ Scale-in (축소): 천천히
   flapping(확장/축소 반복) 방지
   stabilizationWindowSeconds: 300 이상
 ```
+**Frontend HPA**
+```yaml
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: frontend-hpa
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: frontend
 
-### 
+  minReplicas: 2   # Multi-AZ 보장을 위해 최소 2
+  maxReplicas: 6
+
+  metrics:
+  # Next.js SSR은 요청마다 서버사이드 렌더링 발생 → CPU 바운드
+  # CPU 단일 지표로 충분
+  # Backend보다 낮게 설정해 빠르게 반응
+  - type: Resource
+    resource:
+      name: cpu
+      target:
+        type: Utilization
+        averageUtilization: 50
+
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 0   # 즉시 확장
+      policies:
+      - type: Pods
+        value: 2
+        periodSeconds: 30
+    scaleDown:
+      stabilizationWindowSeconds: 300 # 5분 안정화 후 축소
+      policies:
+      - type: Pods
+        value: 1
+        periodSeconds: 60
+```
+**Backend HPA**
+```yaml
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: backend-hpa
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: backend
+
+  minReplicas: 2
+  maxReplicas: 8
+
+  metrics:
+  # CPU와 Memory 동시 감시
+  # 둘 중 하나라도 임계값 초과 시 Scale-out
+  # JVM 특성상 메모리 사용량도 함께 감시 필요
+  # 여러 metric을 정의한 경우 각 metric이 계산한 desired replicas 중 가장 큰 값이 최종 replicas로 선택된다.
+  - type: Resource
+    resource:
+      name: cpu
+      target:
+        type: Utilization
+        averageUtilization: 60
+  - type: Resource
+    resource:
+      name: memory
+      target:
+        type: Utilization
+        averageUtilization: 70
+
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 0   # 즉시 확장
+      policies:
+      - type: Pods
+        value: 2
+        periodSeconds: 30
+    scaleDown:
+      stabilizationWindowSeconds: 300 # 5분 안정화 후 축소
+      policies:
+      - type: Pods
+        value: 1
+        periodSeconds: 60
+```
+**AI Server HPA**
+```yaml
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: ai-server-hpa
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: ai-server
+
+  minReplicas: 2
+  maxReplicas: 4  # 처리 시간이 길어 Scale-out 효과가 제한적
+                  # 비동기 큐 병행으로 보완
+
+  metrics:
+  # AI 서버는 메모리 집약적 작업
+  # CPU보다 Memory 기준이 더 적합
+  # 단, VPA 병행 적용 시 CPU 기반으로 변경 필요
+  # (Memory 기반 HPA + VPA 동시 사용 시 충돌 가능)
+  - type: Resource
+    resource:
+      name: memory
+      target:
+        type: Utilization
+        averageUtilization: 60
+
+  behavior:
+    scaleUp:
+      # AI 서버 기동 시간 고려해 즉시 확장보다 1분 관찰 후 확장
+      stabilizationWindowSeconds: 60
+      policies:
+      - type: Pods
+        value: 1
+        periodSeconds: 60
+    scaleDown:
+      # 처리 중인 요청 보호를 위해 축소 조건을 보수적으로 설정
+      stabilizationWindowSeconds: 600 # 10분 안정화 후 축소
+      policies:
+      - type: Pods
+        value: 1
+        periodSeconds: 120
+```
+
+### 3.2.4 CA (Cluster Autoscaler)
+### CA가 필요한 이유
+HPA가 Pod를 늘리더라도 노드 자원이 부족하면 Pod는 Pending 상태로 멈춘다. CA는 이 상황을 감지해 AWS ASG에 노드 추가를 요청하고, 새 노드가 합류하면 Pending Pod가 배치된다.
+
+```bash
+HPA Scale-out 요청
+  → 노드 자원 부족 → Pod Pending
+  → CA 감지 (10초 주기)
+  → ASG desired capacity 증가
+  → EC2 부팅 → kubeadm join → 노드 합류
+  → Pending Pod 배치
+  → 총 소요 시간: 3~5분
+
+Scale-in (노드 축소)
+  → 특정 노드가 10분 이상 자원 여유 지속
+  → CA가 해당 노드 drain (Pod를 다른 노드로 이동)
+  → ASG desired capacity 감소
+  → EC2 종료
+```
+
+```bash
+kubeadm 환경에서의 특수성
+- EKS와 같은 관리형 서비스가 아니라 직접 수동으로 구성해줘야 하는 부분들이 조금 더 복잡하다.
+
+  1. cloud-controller-manager 수동 설치
+     AWS API와 쿠버네티스를 연결하는 브릿지 -> 없으면 CA가 AWS ASG를 조작할 수 없음
+
+  2. kubelet cloud-provider 플래그 설정
+     모든 노드에 --cloud-provider=external 추가
+     kubeadm join 시 설정 필요
+
+  3. IAM Role 수동 구성 -> CA가 ASG를 조작할 권한
+
+  4. ASG 태그 수동 추가 -> CA가 관리 대상 ASG를 식별하는 태그
+
+  5. CA Helm 설치
+```
+
+### ASG 콜드 스타트 문제와 대안
+CA의 가장 큰 단점은 노드 추가에 시간이 5분가량 소요된다는 점이다. EC2 부팅 시간이 병목이며, 이 시간 동안 Pending Pod는 트래픽을 처리하지 못한다.
+```bash
+트래픽 급증 시나리오
+  HPA Scale-out 요청 (수십 초)
+  → 노드 자원 부족 → Pod Pending
+  → CA가 EC2 추가 요청
+  → EC2 부팅 + kubeadm join (3~5분)
+  → 그동안 트래픽 처리 불가
+```
+
+이를 완화하기 위해 Warm Pool을 적용한다.
+
+**대안: Warm Pool (웜풀)**
+
+ASG Warm Pool은 미리 EC2를 부팅해서 대기 상태로 유지하는 기능이다. CA가 노드 추가를 요청하면 새로 부팅하는 대신 대기 중인 EC2를 즉시 투입한다.
+```bash
+일반 ASG
+  CA 요청 → EC2 부팅(2~3분) → kubeadm join(1~2분) → 완료
+
+Warm Pool 적용
+  CA 요청 → 대기 EC2 투입 → kubeadm join(1~2분) → 완료
+  EC2 부팅 시간 제거 → 총 소요 1~2분으로 단축
+
+비용
+  - 대기 중인 EC2는 stopped 상태로 유지 가능
+  - stopped 상태: EBS 스토리지 비용만 발생 (EC2 컴퓨팅 비용 없음)
+  → 1개 대기 시 월 EBS 비용만 추가 (약 $1~2 수준)
+```
+
+> Warm Pool 외 버퍼 Pod 방식도 존재하나 현재 서비스 규모에서는 적용하지 않는다.
+
+### CA 구성 단계
+kubeadm 환경에서 CA 동작을 위해 다음 다섯 가지를 구성한다.
+```
+1. IAM Policy
+   Worker Node Role에 ASG 조작 권한 추가
+   (DescribeAutoScalingGroups, SetDesiredCapacity 등)
+
+2. ASG 태그
+   CA가 관리 대상 ASG를 자동 식별하기 위한 태그 추가
+   k8s.io/cluster-autoscaler/enabled: "true"
+   k8s.io/cluster-autoscaler/devgrow-cluster: "owned"
+
+3. cloud-controller-manager
+   AWS API와 쿠버네티스를 연결하는 브릿지
+   EKS는 기본 내장, kubeadm은 Control Plane에 DaemonSet으로 별도 설치
+
+4. kubelet cloud-provider 플래그
+   모든 노드 kubeadm join 시 --cloud-provider=external 적용
+   노드가 AWS 환경임을 쿠버네티스에 인식시킴
+
+5. CA Helm 설치
+   autoDiscovery로 ASG 태그 기반 자동 탐색
+   balance-similar-node-groups: true  → AZ 간 노드 수 균등 유지
+   scale-down-delay-after-add: 10m   → 추가 직후 즉시 축소 방지
+   scale-down-unneeded-time: 10m     → 10분 여유 지속 시에만 축소
+```
+
 
 ---
 <br/>
 
 ## 3.3 장애 대응 및 배포 전략
+### 3.3.1 배포 전략
+
+#### 기본 전략: 롤링 업데이트
+모든 서비스의 기본 배포 전략은 롤링 업데이트다. 이미 3.1.3 Deployment 정의에서 strategy 필드로 선언했으며, 배포 시 별도 명령 없이 자동으로 동작한다.
+```bash
+배포 흐름 (replicas: 2 기준)
+
+초기 상태:  [v1] [v1]
+Step 1:   [v1] [v1] [v2 기동 중]   maxSurge: 1로 새 Pod 추가
+Step 2:   [v1] [v1] [v2 준비 완료] readinessProbe 통과
+Step 3:   [v1]      [v2 준비 완료] 구 Pod 1개 제거
+Step 4:   [v1] [v2 기동 중] [v2]   두 번째 새 Pod 추가
+Step 5:        [v2] [v2]           구 Pod 제거 완료
+
+# 배포 진행 상태 확인
+kubectl rollout status deployment/backend -n app
+
+# Pod 교체 과정 실시간 확인
+kubectl get pods -n app -w
+
+
+롤링 업데이트 중 새 Pod의 readinessProbe가 계속 실패하면 업데이트가 멈추고 기존 Pod가 트래픽을 계속 처리한다. 서비스 중단 없이 실패 상태가 유지되므로 이 시점에 롤백하면 안전하게 복구할 수 있다.
+```
+
+> 확장 전략: 카나리 배포   
+> 카나리 배포는 새 버전을 전체 트래픽의 일부에만 먼저 적용하고 문제가 없으면 점진적으로 비율을 높이는 방식이다.    > API 스펙 변경, DB 스키마 변경 등 위험도가 높은 배포에 적합하다.   
+> 현재 단계에서는 적용하지 않는다. 안정적인 운영을 위해 롤링 업데이트를 기본으로 유지하며, 향후 트래픽이 증가하거나 배포 위험도가 높아지는 시점(DB + kafka 등 추가)에 도입을 검토한다.     
+```bash
+도입 시 구현 방향
+  Envoy Gateway HTTPRoute weight 활용
+  backendRefs에 stable/canary 두 Service를 weight로 분배
+  ArgoCD Rollouts 연동으로 자동화 가능
+```
+
+### 3.3.2 롤백 전략
+
+Deployment는 업데이트 시 구 ReplicaSet을 삭제하지 않고 replicas: 0으로 보존한다. 롤백 시 이 ReplicaSet을 다시 활성화하는 방식으로 동작한다.
+
+현재 아키텍처는 ArgoCD로 배포를 관리하므로 롤백도 Git을 통해 처리한다. kubectl rollout undo로 클러스터 상태를 직접 되돌리더라도 ArgoCD가 다음 Sync 시 Git 상태로 덮어쓰므로 롤백이 유지되지 않는다.
+
+**롤백 절차**
+```bash
+1. Git에서 image.tag를 이전 버전으로 수정 후 Push
+   image.tag: "1.0.0"  # 1.1.0 → 1.0.0으로 복구
+
+2. ArgoCD가 변경 감지 후 자동 Sync
+   또는 ArgoCD UI에서 Sync 수동 트리거
+
+3. 롤백 완료 확인
+   kubectl rollout status deployment/backend -n app
+```
+
+> Git 기반 롤백은 롤백 이력이 commit으로 남아 언제, 왜 롤백했는지 추적이 가능하다.
+
+### 3.3.3 PodDisruptionBudget (PDB)
+CA Scale-in이나 노드 유지보수(kubectl drain) 시 Pod가 강제 종료될 수 있다. PDB는 이 상황에서 최소 가용 Pod 수를 보장한다.
+```bash
+PDB 없을 때
+  replicas: 2인 상태에서 CA가 노드 drain
+  → 해당 노드의 Pod 2개가 동시에 종료될 수 있음
+  → 순간적으로 서비스 중단 가능
+
+PDB 있을 때 (minAvailable: 1)
+  첫 번째 Pod 종료 시도 → 1개 남아있으므로 허용
+  두 번째 Pod 종료 시도 → 0개가 되므로 차단
+  → 다른 노드에 새 Pod가 뜰 때까지 대기
+  → 서비스 중단 없음
+```
+```yaml
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: frontend-pdb
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: frontend
+
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: backend-pdb
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: backend
+
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: ai-server-pdb
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: ai-server
+
+# minAvailable: 1은 HPA로 replicas가 늘어나도 항상 최소 1개를 보장한다. minReplicas: 2로 설정했으므로 정상 운영 중에는 항상 1개 이상이 유지된다.
+```
 
 ---
 <br/>
