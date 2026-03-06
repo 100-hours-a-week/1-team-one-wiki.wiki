@@ -818,7 +818,7 @@ ArgoCD 도입으로 다음과 같은 전환이 이루어진다.
 
 #### 3) Helm을 함께 사용하는 이유: 서비스 단위 구성을 구조적으로 관리하기 위해
 본 서비스는 다음과 같은 특성을 가진다.
-- FE / BE / AI / Redis / ChromaDB 등 다수의 워크로드
+- FE / BE / AI / Redis / QdrantDB 등 다수의 워크로드
 - 환경(dev/stage/prod)에 따른 설정 차이
 - HPA, Ingress, ConfigMap, Secret 등 다수의 Kubernetes 리소스
 
