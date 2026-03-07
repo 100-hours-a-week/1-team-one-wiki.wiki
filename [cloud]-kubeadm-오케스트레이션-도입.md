@@ -492,7 +492,7 @@ limits 합산 (노드당)
 
 #### 6) 마스터 노드 최종 결정
 
-**t3.medium × 1대 (2vCPU / 4GB, AZ-A)**
+**t3.medium × 3대 (2vCPU / 4GB, AZ-A)**
 
 - 마스터 노드는 kube-apiserver, etcd, kube-scheduler, kube-controller-manager만 동작하며 애플리케이션 워크로드는 배치되지 않는다.    
 
@@ -1835,7 +1835,7 @@ spec:
 ## 4.1 클러스터 프로비저닝 명세
 ### 4.1.1 기본 전제 및 사전 설정
 
-본 클러스터는 kubeadm 기반으로 구축되며, Control Plane 1대 + Worker 2대(멀티 AZ)로 시작한다.
+본 클러스터는 kubeadm 기반으로 구축되며, Control Plane 3대 + Worker 2대(멀티 AZ)로 시작한다.
 
 모든 노드는 Private Subnet에 위치하며, 외부 트래픽은 ALB → NodePort(30080) → Envoy Gateway 흐름으로 유입된다.
 
