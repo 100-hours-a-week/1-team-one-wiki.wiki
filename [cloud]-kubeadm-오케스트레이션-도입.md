@@ -268,7 +268,7 @@ ALB를 통해 `/health`와 같은 서비스 API 기반 헬스체크를 구성할
 # 2. 인프라 및 오케스트레이션 설계
 ## 2.1 서비스 아키텍처 다이어그램
 
-![kubeadm 아키텍처 다이어그램 drawio](https://github.com/user-attachments/assets/ebb30860-3e94-4d2e-bc75-94913fa79a49)
+<img width="100%" alt="kubeadm아키텍처0309" src="https://github.com/user-attachments/assets/9dc85daa-66c9-4118-a9a0-8392dc580907" />
 
 
 ## 2.2 데이터 흐름
