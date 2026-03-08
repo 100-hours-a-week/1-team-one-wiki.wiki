@@ -276,9 +276,9 @@ ALB를 통해 `/health`와 같은 서비스 API 기반 헬스체크를 구성할
 사용자가 웹에 접속하여 백엔드 API를 호출하는 주 경로이다.
 1. **User Access:** 사용자가 웹 도메인으로 접속 요청.
 2. **CDN & DNS:** `Route 53`을 거쳐 `CloudFront`가 정적 리소스를 캐싱 처리하여 응답 속도 최적화.
-3. **Load Balancing (Public):** 동적 요청은 `AWS ALB`로 전달됨. ALB는 2개의 가용영역(AZ-A, AZ-C)에 분산된 워커 노드의 부하 상태를 확인하여 트래픽 분산.
-4. **Cluster Entry:** ALB는 워커 노드의 `NodePort(30080)`로 트래픽을 전달.
-5. **Ingress Routing:** Envoy Gateway가 패킷을 수신하여 경로(/api 등)를 분석 후 내부 Service로 라우팅.
+3. **Load Balancing (Public):** 동적 요청은 `AWS ALB`로 전달됨. ALB는 타겟 그룹에 등록된 워커 노드(NodePort)의 부하 상태를 확인하여 정상 상태의 노드로 트래픽 분산.
+4. **Cluster Entry:** ALB는 Target Type `instance` 방식으로 워커 노드의 `NodePort(30080)`로 트래픽을 전달.
+5. **Gateway Routing:** NodePort로 유입된 트래픽은 `kube-proxy`를 통해 Envoy Gateway Service로 전달되며, Envoy Gateway가 경로(/api 등)를 분석 후 내부 Service로 라우팅.
 6. **Application Processing:** `Spring Boot(BE)` 또는 `Next.js(FE)` 파드가 요청 처리.
 7. **Persistence:** 데이터 저장이 필요한 경우 `Private Subnet`의 `RDS(MySQL)` 또는 캐싱을 위해 `Redis`에 접근.
 
@@ -330,6 +330,7 @@ ALB를 통해 `/health`와 같은 서비스 API 기반 헬스체크를 구성할
 
 Control Plane의 AZ 배치 전략:
 - 현재 인프라는 비용 및 운영 복잡도를 고려하여 AZ-A와 AZ-C, 2개의 AZ만을 사용한다.
+- 3대의 마스터 노드(포트 6443)를 타겟으로 묶어주는 AWS Internal NLB를 구성한다.
 - 이 구성은 Control Plane 자체의 고가용성 확보를 목표로 하며, AZ 전체 장애에 대한 완전한 내성을 제공하지는 않는다.
 - 만약 Control Plane 노드 2개가 배치된 AZ에서 장애가 발생할 경우 etcd quorum이 상실되어 Kubernetes Control Plane은 읽기 전용 상태로 전환된다.
   - 이럴 경우, 
@@ -515,6 +516,7 @@ Master Node는 클러스터 제어 및 상태 관리 전용 노드로 사용하�
   - Worker Node의 kubelet / kube-proxy와 통신
 - etcd
   - 클러스터 상태, 설정, 메타데이터 저장
+  - Stacked etcd 구조로 비용을 절감하고 오버엔지니어링을 피함
 - kube-scheduler
   - Pod를 어떤 Worker Node에 배치할지 결정
 - kube-controller-manager
@@ -1828,6 +1830,13 @@ spec:
 # minAvailable: 1은 HPA로 replicas가 늘어나도 항상 최소 1개를 보장한다. minReplicas: 2로 설정했으므로 정상 운영 중에는 항상 1개 이상이 유지된다.
 ```
 
+### 3.3.4 etcd 자동 백업 전략
+마스터 노드의 완전한 붕괴에 대비하여 클러스터의 두뇌인 etcd 스냅샷을 S3에 자동 백업한다.
+- **구현 방식:** Kubernetes `CronJob` 리소스를 활용하여 매일 새벽 3시에 백업 파드를 실행.
+- **동작 흐름:**
+  1. CronJob 파드가 마스터 노드의 etcd 인증서를 마운트하여 `etcdctl snapshot save` 실행.
+  2. 생성된 스냅샷 파일을 `aws s3 cp` 명령어를 통해 S3 버킷으로 업로드.
+
 ---
 <br/>
 
@@ -1883,7 +1892,7 @@ sudo kubeadm init \
   --pod-network-cidr=192.168.0.0/16 \
   --service-cidr=10.96.0.0/12 \
   --apiserver-advertise-address=<MASTER_PRIVATE_IP> \
-  --control-plane-endpoint=<CONTROL_PLANE_DNS_OR_IP>
+  --control-plane-endpoint=<AWS_INTERNAL_NLB_DNS>
 ```
 
 ### 2) kubectl 사용 설정
