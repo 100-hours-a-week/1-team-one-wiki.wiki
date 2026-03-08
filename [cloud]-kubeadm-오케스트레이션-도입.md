@@ -1,4 +1,7 @@
-# 목차
+### 개요
+> **개발자 키우기**는 사용자가 설정한 주기에 맞춰 스트레칭 알림을 제공함으로써, 건강한 업무 습관 형성을 돕는 것을 목표로 합니다.<br/>사용자가 업무 중 할애하는 한정된 휴식 시간을 점유하는 서비스 특성상, 단 한 번의 접속 장애나 알림 누락도 사용자 경험(UX)과 신뢰도에 치명적인 영향을 미칠 수 있습니다. <br/> 이에 따라 본 프로젝트는 **무중단 안정성**과 **장애 격리**를 최우선 기술 가치로 생각하고, 이를 실현하기 위해 kubeadm을 활용하여 자체 관리형 쿠버네티스 클러스터를 직접 구축하려고 합니다.
+
+### 목차
 
 - [개요](#개요)
 
@@ -20,10 +23,9 @@
   - [3.3 장애 대응 및 배포 전략](#33-장애-대응-및-배포-전략)
 
 - [4. 상세 기술 명세](#4-상세-기술-명세)
-
-
-### 개요
-> **개발자 키우기**는 사용자가 설정한 주기에 맞춰 스트레칭 알림을 제공함으로써, 건강한 업무 습관 형성을 돕는 것을 목표로 합니다.<br/>사용자가 업무 중 할애하는 한정된 휴식 시간을 점유하는 서비스 특성상, 단 한 번의 접속 장애나 알림 누락도 사용자 경험(UX)과 신뢰도에 치명적인 영향을 미칠 수 있습니다. <br/> 이에 따라 본 프로젝트는 **무중단 안정성**과 **장애 격리**를 최우선 기술 가치로 생각하고, 이를 실현하기 위해 kubeadm을 활용하여 자체 관리형 쿠버네티스 클러스터를 직접 구축하려고 합니다.
+  - [4.1 클러스터 프로비저닝 명세](#41-클러스터-프로비저닝-명세)
+  - [4.2 주요 오브젝트 매니페스트](#42-주요-오브젝트-매니페스트)
+<br/>
 
 # 1. 도입 배경 및 필요성
 ## 1.1 현재 시스템의 한계점 분석
@@ -659,18 +661,6 @@ AWS EC2 인스턴스의 랜카드(ENI)에는 Source/Destination Check이라는 �
 - **효과:** 성능 저하를 최소화하면서도, AWS VPC 라우팅 테이블을 건드리지 않고 Multi-AZ 고가용성 통신을 완벽하게 지원한다.
 
 동일 AZ 내에서는 캡슐화 없는 BGP 다이렉트 라우팅으로 성능을 극대화하고, AZ 간 통신에만 선택적으로 오버레이를 적용하여 성능과 안정성의 밸런스를 확보한다.
-
-```Yaml
-apiVersion: projectcalico.org/v3
-kind: IPPool
-metadata:
-  name: default-ipv4-ippool
-spec:
-  cidr: 10.244.0.0/16
-  ipipMode: CrossSubnet
-  natOutgoing: true
-```
-
 
 ---
 
@@ -1886,13 +1876,18 @@ sudo sysctl --system
 
 아래는 예시이며, 실제 구축 환경에서는 Pod CIDR / Service CIDR / ControlPlaneEndpoint를 설계값으로 확정한다.
 
+- 설명: 1번 마스터 노드가 생성한 클러스터 인증서(CA 등)를 2번, 3번 마스터 노드가 똑같이 가져야 한다. 이를 위해 `init` 할 때 `--upload-certs` 옵션을 주어 인증서를 임시로 K8s 내부 저장소에 올리고, 2/3번 마스터는 `--control-plane` 옵션과 함께 이 인증서를 내려받으며 조인해야 합니다.
+
+첫 번째 마스터 노드에서 실행한다. HA 구성을 위해 `--upload-certs` 옵션을 반드시 포함해야 한다.
+
 ```bash
 sudo kubeadm init \
   --kubernetes-version=v1.31.4 \
   --pod-network-cidr=192.168.0.0/16 \
   --service-cidr=10.96.0.0/12 \
-  --apiserver-advertise-address=<MASTER_PRIVATE_IP> \
-  --control-plane-endpoint=<AWS_INTERNAL_NLB_DNS>
+  --apiserver-advertise-address=<FIRST_MASTER_PRIVATE_IP> \
+  --control-plane-endpoint=<AWS_INTERNAL_NLB_DNS>:6443 \
+  --upload-certs
 ```
 
 ### 2) kubectl 사용 설정
@@ -1900,10 +1895,13 @@ sudo kubeadm init \
 ```bash
 mkdir -p $HOME/.kube
 sudocp -i /etc/kubernetes/admin.conf $HOME/.kube/config
-sudochown $(id -u):$(id -g) $HOME/.kube/config
+sudo chown $(id -u):$(id -g) $HOME/.kube/config
 ```
 
 ### 3) Worker Join 토큰 발급
+명령어 실행 후 출력되는 결과에서 다음 두 가지 Join 커맨드를 반드시 복제해둔다.
+- 마스터 노드용 Join 커맨드 (`--control-plane` 및 `--certificate-key` 포함)
+- 워커 노드용 Join 커맨드
 
 ```bash
 kubeadm token create --print-join-command
@@ -1912,14 +1910,25 @@ kubeadm token create --print-join-command
 예시 출력:
 
 ```bash
-kubeadm join <CONTROL_PLANE_DNS_OR_IP>:6443 \
+kubeadm join <AWS_INTERNAL_NLB_DNS>:6443 \
   --token <TOKEN> \
-  --discovery-token-ca-cert-hash sha256:<HASH>
+  --discovery-token-ca-cert-hash sha256:<HASH> \
+  --control-plane --certificate-key <CERT_KEY>
+```
+---
+
+### 4.1.3 kubeadm join (Worker Node)
+나머지 2대의 마스터 노드에서 실행하여 Control Plane 정족수를 3대로 확장한다.
+```bash
+sudo kubeadm join <AWS_INTERNAL_NLB_DNS>:6443 \
+  --token <TOKEN> \
+  --discovery-token-ca-cert-hash sha256:<HASH> \
+  --control-plane --certificate-key <CERT_KEY>
 ```
 
 ---
 
-### 4.1.3 kubeadm join (Worker Node)
+### 4.1.4 kubeadm join (Worker Node)
 
 각 워커 노드는 동일한 Join 커맨드를 실행하여 클러스터에 편입한다.
 
@@ -1931,7 +1940,7 @@ sudo kubeadm join <CONTROL_PLANE_DNS_OR_IP>:6443 \
 
 ---
 
-### 4.1.4 CNI 설치 (Calico)
+### 4.1.5 CNI 설치 (Calico)
 
 본 클러스터는 클라우드 이식성 + NetworkPolicy 활용을 위해 Calico를 사용한다.
 
@@ -1955,18 +1964,30 @@ spec:
     bgp: Enabled  # BGP 활성화 (문서에서 언급한 BGP 사용)
     ipPools:
     - cidr: 192.168.0.0/16  # kubeadm init의 --pod-network-cidr과 일치
-      encapsulation: None   # Native IP (캡슐화 없음, 성능 최적화)
+      encapsulation: VXLANCrossSubnet   # 같은 AZ는 BGP, 다른 AZ는 VXLAN 캡슐화
       natOutgoing: Enabled
       nodeSelector: all()
 EOF
 ```
 
 > 운영 환경에서는 Calico의 IPPool / encapsulation(VXLAN/IPIP) 정책은 클러스터 규모/네트워크 환경에 맞춰 명시적으로 고정한다.
-> 
 
 ---
 
-### 4.1.5 Envoy Gateway 설치
+### 4.1.6 AWS Cloud Controller Manager (CCM) 설치
+Kubeadm 환경에서 AWS의 자원(Node 정보, ASG 등)을 제어하기 위해 필수적으로 설치한다.
+- 사전 조건: 모든 노드의 kubelet 실행 옵션에 `--cloud-provider=external`이 추가되어 있어야 하며, Master 노드의 IAM Role에 AWS 자원 조회 권한이 있어야 한다.
+
+```bash
+helm repo add aws-cloud-controller-manager https://kubernetes.github.io/cloud-provider-aws
+helm repo update
+helm install aws-ccm aws-cloud-controller-manager/aws-cloud-controller-manager \
+  -n kube-system
+```
+
+---
+
+### 4.1.7 Envoy Gateway 설치
 
 Envoy Gateway는 Gateway API 표준 기반으로 클러스터 내부에서 트래픽 제어를 완결하기 위해 도입한다.   
 본 구성에서는 외부 트래픽 진입을 위해 Gateway Service를 NodePort로 노출한다.   
@@ -2011,7 +2032,7 @@ EOF
 
 ---
 
-### 4.1.6 ArgoCD 설치 (GitOps)
+### 4.1.8 ArgoCD 설치 (GitOps)
 
 ```bash
 kubectl create namespace argocd
