@@ -268,7 +268,8 @@ ALB를 통해 `/health`와 같은 서비스 API 기반 헬스체크를 구성할
 # 2. 인프라 및 오케스트레이션 설계
 ## 2.1 서비스 아키텍처 다이어그램
 
-<img width="1000" alt="kubeadm아키텍처0309" src="https://github.com/user-attachments/assets/367499ee-32fe-42a0-bb25-ce916903e14e" />
+<img width="1000" alt="kubeadm아키텍처0315" src="https://github.com/user-attachments/assets/61fd9af5-11cc-4293-90e1-5c894a34cd79" />
+
 
 
 ## 2.2 데이터 흐름
@@ -276,13 +277,13 @@ ALB를 통해 `/health`와 같은 서비스 API 기반 헬스체크를 구성할
 
 ### 2.2.1 사용자 서비스 트래픽 (Inbound Path)
 사용자가 웹에 접속하여 백엔드 API를 호출하는 주 경로이다.
-1. **User Access:** 사용자가 웹 도메인으로 접속 요청.
-2. **CDN & DNS:** `Route 53`을 거쳐 `CloudFront`가 정적 리소스를 캐싱 처리하여 응답 속도 최적화.
-3. **Load Balancing (Public):** 동적 요청은 `AWS NLB`로 전달됨. NLB는 타겟 그룹에 등록된 워커 노드(NodePort)의 부하 상태를 확인하여 정상 상태의 노드로 트래픽 분산.
-4. **Cluster Entry:** NLB는 Target Type `instance` 방식으로 워커 노드의 `NodePort(30080)`로 트래픽을 전달.
-5. **Gateway Routing:** NodePort로 유입된 트래픽은 `kube-proxy`를 통해 Envoy Gateway로 전달되며, Envoy Gateway가 경로(/api 등)를 분석 후 내부 Service로 라우팅.
-6. **Application Processing:** `Spring Boot(BE)` 또는 `Next.js(FE)` 파드가 요청 처리.
-7. **Persistence:** 데이터 저장이 필요한 경우 `Private Subnet`의 `RDS(MySQL)` 또는 캐싱을 위해 `Redis`에 접근.
+1. **User Access:** 사용자가 웹 도메인으로 접속 요청.
+2. **CDN & DNS:** `Route 53`을 거쳐 `CloudFront`가 정적 리소스를 캐싱 처리하여 응답 속도 최적화.
+3. **Load Balancing (Public):** 동적 요청은 `AWS NLB`로 전달됨. NLB는 타겟 그룹에 등록된 워커 노드(NodePort)의 부하 상태를 확인하여 정상 상태의 노드로 트래픽 분산.
+4. **Cluster Entry:** NLB는 Target Type `instance` 방식으로 워커 노드의 `NodePort(30080)`로 트래픽을 전달.
+5. **Gateway Routing:** NodePort로 유입된 트래픽은 `kube-proxy`를 통해 Envoy Gateway로 전달되며, Envoy Gateway가 경로(/api 등)를 분석 후 내부 Service로 라우팅.
+6. **Application Processing:** `Spring Boot(BE)` 또는 `Next.js(FE)` 파드가 요청 처리. BE에서 사용자 맞춤형 스트레칭 플랜 생성이나 실시간 자세 분석 등 복잡한 인공지능 연산이 필요한 경우, 내부망을 통해 AI 파드로 비동기 요청을 전달하여 처리함.
+7. **Persistence:** 데이터 저장이 필요한 경우 `Private Subnet`의 `RDS(MySQL)` 또는 캐싱을 위해 `Redis`에 접근. AI 모델이 활용하는 벡터 임베딩 데이터는 고속 유사도 검색을 위해 `Qdrant(Vector DB)`에 저장하고 조회함.
 
 ---
 
