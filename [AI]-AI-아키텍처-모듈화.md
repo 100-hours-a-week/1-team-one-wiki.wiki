@@ -11,7 +11,7 @@
 > 색상 영역: AI 모듈 (모델 추론 및 AI 로직 담당)  
 > **AI 추론은 Core 백엔드의 요청을 트리거로 AI Inference API 서버에서만 실행됨**  
 
-<img alt="Image" src="https://github.com/user-attachments/assets/5f57ed70-84dc-4ed3-8d11-9bb5b5c2975f" />
+<img alt="Image" src="https://github.com/user-attachments/assets/82723d26-4317-4445-8a42-9ff85fdc210f" />
 
 
 
