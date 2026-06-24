@@ -81,10 +81,10 @@ LLM은 선택 및 설명 생성 역할 수행
 ## Table of Contents
 
 **1. [[ADR-001] sLLM 모델 크기 결정](#adr-001-sllm-모델-크기-결정)**  
-**7. [[ADR-002] LLM-only vs. Vector-Search 추천](#adr-002-)**
+**2. [[ADR-002] LLM-only vs. Vector-Search 추천](#adr-002-LLM-only-vs--Vector--Search-추천)**  
 **3. [[ADR-003] 사용자 임베딩 방식 결정](#adr-003-사용자-임베딩-방식-결정)**  
 **4. [[ADR-004] 사용자 임베딩 생성 전략 결정](#adr-004-사용자-임베딩-생성-전략-결정)**  
-**2. [[ADR-005] MCP 도입 여부 결정](#adr-005-mcp-도입-여부-결정)**  
+**5. [[ADR-005] MCP 도입 여부 결정](#adr-005-mcp-도입-여부-결정)**  
 
 
 
