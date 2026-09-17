@@ -85,6 +85,7 @@ LLM은 선택 및 설명 생성 역할 수행
 **3. [[ADR-003] 사용자 임베딩 방식 결정](#adr-003-사용자-임베딩-방식-결정)**  
 **4. [[ADR-004] 사용자 임베딩 생성 전략 결정](#adr-004-사용자-임베딩-생성-전략-결정)**  
 **5. [[ADR-005] MCP 도입 여부 결정](#adr-005-mcp-도입-여부-결정)**  
+**6. [[ADR-006] 추천시스템 V1-V2 성능 비교 테스트](#adr-006-추천시스템-v1-v2-성능-비교-테스트)**   
 
 
 
@@ -2026,4 +2027,117 @@ alternative3     +22.44%         -27.19%         -12.42%
  → [User Vector Store Client]
  → [LLM Client Module]
  → [External API]
+```
+
+
+## [ADR-006] 추천시스템 V1 V2 성능 비교 테스트
+
+### 5회 테스트 결과 해석
+
+**측정 신뢰도 확인:**
+
+- `overhead` V2: 0.1~0.4s → 폴링 간격(0.5s) 이하, 정상
+- `server_sec ≈ e2e` V2: 3.4~9.1s ↔ 3.5~9.2s → 거의 일치
+
+**핵심 수치:**
+
+| V1 LLM V2 비동기 | V1 LLM | V2 비동기 |
+|---|---:|---:|
+| mean | 13.0s | 5.4s |
+| min | 11.5s | 3.6s |
+| max | 15.6s | **9.2s** |
+| stdev | 1.7s | **2.2s** |
+
+`V1 mean=13.0s stdev=1.7s → 대부분 11.3~14.7s 사이 V2 mean=5.4s stdev=2.2s → 대부분 3.2~7.6s 사이`
+
+stdev가 mean보다 훨씬 크다면 "평균이 의미 없는" 상황이므로 반복 횟수(--repeat)를 늘려야 한다.
+
+### 5회 / 10회 측정 결과 해석
+
+5회 → 10회로 늘렸을 때 stdev 변화:
+
+| 5회 stdev 10회 stdev | V1 | V2 |
+|---|---:|---:|
+| 5회 stdev | 1.743s | **2.212s** |
+| 10회 stdev | 2.075s (안정) | **0.868s** (크게 감소) |
+
+V2 stdev가 절반 이하로 줄었다.  
+5회 때 9.2s짜리 이상값 1개가 stdev를 2배 이상 부풀렸던 것이 10회로 희석되었다.  
+**10회 이상부터 신뢰할 수 있는 수치**  
+
+#### 핵심 수치
+
+`V1 mean 14.6s ÷ V2 mean 4.9s = 약 3배 차이`
+
+**stdev/mean 비율 (변동계수):**
+
+- V1: 2.075 / 14.613 = **14.2%** → LLM치고 안정적
+- V2: 0.868 / 4.882 = **17.8%** → 마찬가지로 허용 범위
+
+**overhead:**
+
+- `mean` 0.272s < `POLL_INTERVAL_SEC`(0.5s) → 정상. 대부분의 task가 폴링 1~2회 이내에 감지됨
+- 이상값은 LLM의 태생적인 응답 시간 비결정성 - 제거할 수 없고, **SLA를 잡는다면 mean이 아닌 max(7.1s) 또는 p95 기준**으로 잡는 것이 안전
+
+#### 요약
+
+| 지표 V1 V2 판단 | V1 | V2 | 판단 |
+|---|---:|---:|---|
+| mean | 14.6s | 4.9s | V2가 3배 빠름 |
+| stdev | 2.1s | 0.9s | V2가 더 안정적 |
+| 최악 케이스 | 18.3s | 7.1s | V2가 2.6배 빠름 |
+| 폴링 오버헤드 | — | 0.27s | 무시 가능 |
+
+#### 측정 결과
+
+```text
+서버 연결 OK  status=healthy  version=v2.0.0
+
+── V1 측정 중 (×10) ──
+  V1 [1/10]  e2e=14.186s  status=COMPLETED
+  V1 [2/10]  e2e=18.326s  status=COMPLETED
+  V1 [3/10]  e2e=17.994s  status=COMPLETED
+  V1 [4/10]  e2e=13.576s  status=COMPLETED
+  V1 [5/10]  e2e=12.791s  status=COMPLETED
+  V1 [6/10]  e2e=15.300s  status=COMPLETED
+  V1 [7/10]  e2e=12.506s  status=COMPLETED
+  V1 [8/10]  e2e=14.843s  status=COMPLETED
+  V1 [9/10]  e2e=13.843s  status=COMPLETED
+  V1 [10/10]  e2e=12.770s  status=COMPLETED
+
+── V2 측정 중 (×10) ──
+  V2 [1/10]  e2e=4.570s  server≈4.513s  overhead≈0.057s  status=COMPLETED
+  V2 [2/10]  e2e=5.086s  server≈5.042s  overhead≈0.044s  status=COMPLETED
+  V2 [3/10]  e2e=4.567s  server≈4.179s  overhead≈0.388s  status=COMPLETED
+  V2 [4/10]  e2e=5.075s  server≈4.832s  overhead≈0.243s  status=COMPLETED
+  V2 [5/10]  e2e=4.078s  server≈3.648s  overhead≈0.430s  status=COMPLETED
+  V2 [6/10]  e2e=4.075s  server≈3.771s  overhead≈0.304s  status=COMPLETED
+  V2 [7/10]  e2e=4.580s  server≈4.295s  overhead≈0.285s  status=COMPLETED
+  V2 [8/10]  e2e=5.085s  server≈4.704s  overhead≈0.381s  status=COMPLETED
+  V2 [9/10]  e2e=7.114s  server≈6.927s  overhead≈0.187s  status=COMPLETED
+  V2 [10/10]  e2e=4.586s  server≈4.187s  overhead≈0.398s  status=COMPLETED
+
+══════════════════════════════════════════════════════════════
+  버전별 추천 응답 시간 통합 보고서
+══════════════════════════════════════════════════════════════
+                    V1  LLM (동기)V2  비동기 (vector | llm)
+──────────────────────────────────────────────────────────────
+  [E2E 시간]    (POST 전송 ~ COMPLETED 수신, 클라이언트 측정)
+  mean                   14.613s          4.882s
+  min                    12.506s          4.075s
+  max                    18.326s          7.114s
+  stdev                   2.075s          0.868s
+──────────────────────────────────────────────────────────────
+  [서버 처리]   (completedAt − POST 전송 시각, localhost 기준)
+  mean                   14.611s          4.610s
+  min                    12.503s          3.648s
+  max                    18.325s          6.927s
+──────────────────────────────────────────────────────────────
+  [폴링 오버헤드]  (e2e − server, V1은 동기라 해당 없음)
+  mean                    0.003s          0.272s
+  min                     0.001s          0.044s
+  max                     0.005s          0.430s
+──────────────────────────────────────────────────────────────
+  V2  비동기 (vector | llm) E2E mean이 V1  LLM (동기) 보다  9.732s  빠름
+══════════════════════════════════════════════════════════════
 ```
